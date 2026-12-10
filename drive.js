@@ -6,7 +6,9 @@ const Drive = (() => {
   let accessToken = null, tokenExpiry = 0;
   let fileId = localStorage.getItem('shmira.fileId') || null;
 
-  const clientId = () => localStorage.getItem('shmira.clientId') || '';
+  // The app's Google Client ID (not a secret – it only identifies the app to Google)
+  const DEFAULT_CLIENT_ID = '305832396437-mpkgjndi78k9d28rl2lu7m02fn4bmdv3.apps.googleusercontent.com';
+  const clientId = () => localStorage.getItem('shmira.clientId') || DEFAULT_CLIENT_ID;
   const wasConnected = () => localStorage.getItem('shmira.driveConnected') === '1';
   const isReady = () => !!accessToken && Date.now() < tokenExpiry - 60000;
   const needAuth = () => { const e = new Error('נדרשת התחברות מחדש – לחץ על כפתור הסנכרון'); e.needAuth = true; return e; };
