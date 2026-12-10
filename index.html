@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f2a4a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="סידור אבטחה">
+  <title>סידור עבודה – מערך אבטחה</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🛡️ סידור אבטחה</div>
+    <button id="syncBtn" class="sync" title="סנכרון עם Google Drive">
+      <span id="syncDot" class="dot off"></span><span id="syncText">לא מחובר</span>
+    </button>
+  </header>
+
+  <main>
+    <!-- ===== Daily schedule ===== -->
+    <section id="view-day" class="view active">
+      <div class="datebar">
+        <button class="icon-btn" id="prevDay" aria-label="יום קודם">‹</button>
+        <label class="date-wrap">
+          <span id="dateLabel"></span>
+          <input type="date" id="dateInput">
+        </label>
+        <button class="icon-btn" id="nextDay" aria-label="יום הבא">›</button>
+      </div>
+
+      <!-- Step 1: who works today -->
+      <details class="card" id="rosterCard" open>
+        <summary><h2>1. מי עובד היום <small id="rosterCount"></small></h2></summary>
+        <p class="hint">סמן מי עובד. אפשר לשנות שעת הגעה/יציאה, ולסמן ⏰ את מי שעומד מ-06:00 (יתחיל במנוחה).</p>
+        <div id="rosterList"></div>
+        <div class="form-row tight">
+          <button id="rosterAll" class="chip">סמן את כולם</button>
+          <button id="rosterPrev" class="chip">כמו ביום הקודם</button>
+        </div>
+      </details>
+
+      <!-- Day hours -->
+      <details class="card" id="hoursCard">
+        <summary><h2>שעות היום <small id="hoursSummary"></small></h2></summary>
+        <div class="form-row">
+          <label class="field">התחלה<input type="time" id="dayStart"></label>
+          <label class="field">סיום<input type="time" id="dayEnd"></label>
+          <label class="field">דקת החילוף
+            <select id="daySw"><option value="0">:00</option><option value="15">:15</option><option value="30">:30</option><option value="45">:45</option></select>
+          </label>
+        </div>
+        <p class="hint">"דקת החילוף" קובעת מתי מתחלפים כל שעה (למשל :30 = חילוף ב-07:30, 08:30…). שינוי שעות מנקה את השיבוץ של היום.</p>
+      </details>
+
+      <!-- Step 2: schedule -->
+      <div class="card">
+        <div class="card-head">
+          <h2>2. שיבוץ</h2>
+          <div class="seg">
+            <button data-mode="pos" class="on">לפי עמדות</button>
+            <button data-mode="guard">לפי מאבטחים</button>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="autoBtn" class="chip accent">⚡ שבץ אוטומטית</button>
+          <span class="from-wrap">מ-<select id="fromSlot"></select></span>
+          <button id="clearBtn" class="chip danger">נקה</button>
+        </div>
+        <p class="hint" id="gridHint">לחיצה על משבצת = שינוי ידני (🔒 נשמר בשיבוץ אוטומטי). לחיצה על שם עמדה = סגירה/פתיחה לכל היום.</p>
+        <div class="grid-scroll"><table id="grid" class="grid"></table></div>
+        <div id="warnings"></div>
+      </div>
+
+      <div class="card">
+        <h2>הערות ליום</h2>
+        <textarea id="dayNotes" rows="2" placeholder="הערות, תדריך, אירועים מיוחדים…"></textarea>
+      </div>
+
+      <div class="share-bar">
+        <button id="lotteryBtn" class="primary">🎲 הגרלה</button>
+        <button id="imageBtn" class="primary">📷 שתף תמונה</button>
+        <button id="printBtn">🖨️</button>
+      </div>
+    </section>
+
+    <!-- ===== Guards ===== -->
+    <section id="view-guards" class="view">
+      <div class="card">
+        <h2>הוספת מאבטח</h2>
+        <form id="guardForm" class="form-row">
+          <input id="guardName" placeholder="שם" required>
+          <input id="guardPhone" placeholder="טלפון (לא חובה)" inputmode="tel">
+          <button class="primary">הוסף</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>מצבת מאבטחים <small id="guardTotal"></small></h2>
+        <div id="guardList" class="list"></div>
+      </div>
+      <div class="card">
+        <h2>סטטיסטיקה – 30 יום אחרונים</h2>
+        <div id="stats"></div>
+      </div>
+    </section>
+
+    <!-- ===== Positions ===== -->
+    <section id="view-positions" class="view">
+      <div class="card">
+        <h2>הוספת עמדה</h2>
+        <form id="posForm" class="form-row">
+          <input id="posName" placeholder="שם העמדה" required>
+          <button class="primary">הוסף</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>עמדות <small id="posTotal"></small></h2>
+        <p class="hint">הסדר קובע עדיפות: כשאין מספיק מאבטחים, העמדה התחתונה נשארת ריקה ראשונה. ⬆️⬇️ לשינוי הסדר.</p>
+        <div id="posList" class="list"></div>
+      </div>
+    </section>
+
+    <!-- ===== Settings ===== -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h2>סגנון שיבוץ</h2>
+        <label class="field">
+          <select id="defStyle">
+            <option value="spread">מנוחות מפוזרות – כמה שפחות עמידה רצופה (מומלץ)</option>
+            <option value="blocks">בלוקים – שעתיים עמידה ואז מנוחה</option>
+          </select>
+        </label>
+        <p class="hint">בשני המצבים נשמרים הכללים: עד שעתיים ברצף, לא אותה עמדה פעמיים ברצף, וחלוקה שווה של שעות.</p>
+      </div>
+      <div class="card">
+        <h2>שעות ברירת מחדל</h2>
+        <div class="form-row">
+          <label class="field">התחלה<input type="time" id="defStart"></label>
+          <label class="field">סיום<input type="time" id="defEnd"></label>
+          <label class="field">דקת החילוף
+            <select id="defSw"><option value="0">:00</option><option value="15">:15</option><option value="30">:30</option><option value="45">:45</option></select>
+          </label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Google Drive</h2>
+        <p class="hint">הנתונים נשמרים במכשיר, ובנוסף בקובץ <b>shmira-db.json</b> ב-Google Drive – כך הם זמינים מכל מכשיר ולכל המנהלים.</p>
+        <label class="field">Client ID של Google
+          <input id="clientId" placeholder="xxxxxxxx.apps.googleusercontent.com" dir="ltr">
+        </label>
+        <div class="form-row">
+          <button id="connectBtn" class="primary">התחבר ל-Google Drive</button>
+          <button id="disconnectBtn" class="danger">התנתק</button>
+        </div>
+        <p id="driveStatus" class="hint"></p>
+      </div>
+      <div class="card">
+        <h2>מנהלים נוספים</h2>
+        <p class="hint"><b>המנהל הראשי:</b> פתח את הקישור לקובץ ← "שיתוף" ב-Drive ← הוסף את ה-Gmail של המנהל כ"עורך". (צריך להוסיף אותו גם כ-Test user ב-Google Cloud – ראה README.)</p>
+        <div class="form-row"><button id="copyLinkBtn">📋 העתק קישור לקובץ הנתונים</button></div>
+        <p class="hint" style="margin-top:12px"><b>מנהל נוסף:</b> הדבק כאן את הקישור שקיבלת, ואז התחבר.</p>
+        <div class="form-row">
+          <input id="fileLink" placeholder="https://drive.google.com/file/d/…" dir="ltr">
+          <button id="useLinkBtn">השתמש בקובץ</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>גיבוי ידני</h2>
+        <div class="form-row">
+          <button id="exportBtn">⬇️ ייצא גיבוי</button>
+          <label class="btn-like">⬆️ ייבא מקובץ<input type="file" id="importFile" accept=".json" hidden></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>התקנה כאפליקציה</h2>
+        <ul class="hint">
+          <li><b>אייפון:</b> Safari ← שיתוף ← "הוסף למסך הבית"</li>
+          <li><b>אנדרואיד:</b> Chrome ← ⋮ ← "התקן אפליקציה"</li>
+          <li><b>מק / ווינדוס:</b> Chrome או Edge ← אייקון ההתקנה בשורת הכתובת</li>
+        </ul>
+        <button id="installBtn" class="primary" hidden>התקן עכשיו</button>
+      </div>
+      <p class="version">גרסה 2.2</p>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="day" class="active"><span>📋</span>סידור</button>
+    <button data-view="guards"><span>👮</span>מאבטחים</button>
+    <button data-view="positions"><span>📍</span>עמדות</button>
+    <button data-view="settings"><span>⚙️</span>הגדרות</button>
+  </nav>
+
+  <!-- Cell editor -->
+  <div id="cellSheet" class="sheet" hidden>
+    <div class="sheet-box">
+      <h3 id="cellTitle"></h3>
+      <div id="cellOptions" class="toggles"></div>
+      <div id="cellActions"></div>
+      <div class="form-row" style="margin-top:12px">
+        <button id="cellUnlock">🔓 החזר לאוטומטי</button>
+        <button id="cellClose">ביטול</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lottery -->
+  <div id="lottery" class="lottery" hidden>
+    <canvas id="confetti"></canvas>
+    <div class="lottery-inner">
+      <h1>🎲 הגרלת הסידור</h1>
+      <div id="lotteryDate" class="lottery-date"></div>
+      <div class="grid-scroll"><table id="lotteryGrid" class="grid big"></table></div>
+      <div class="form-row center">
+        <button id="lotteryAgain">▶️ שוב</button>
+        <button id="lotteryClose" class="primary">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="solver.js"></script>
+  <script src="drive.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
