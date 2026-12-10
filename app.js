@@ -179,7 +179,7 @@ function renderRoster() {
             for (const row of Object.values(day.grid)) for (const [p, x] of Object.entries(row)) if (x === g.id) delete row[p];
           }
           saveDay(); renderDay();
-        } }), g.name));
+        } }), el('span', {}, g.name)));
     if (r) {
       row.append(
         el('span', { class: 'times' },

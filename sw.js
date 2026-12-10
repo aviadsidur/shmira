@@ -1,6 +1,6 @@
 // Service worker: keeps the app working offline.
 // Bump VERSION whenever you change app files so phones pick up the new version.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'shmira-' + VERSION;
 const FILES = [
   './', './index.html', './styles.css', './app.js', './drive.js', './solver.js', './manifest.json',
