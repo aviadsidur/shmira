@@ -1,4 +1,4 @@
-// ===== סידור עבודה – מערך אבטחה =====
+// ===== אבטחה חמושה – מעבר ארז · סידור עבודה =====
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -179,7 +179,7 @@ function renderRoster() {
             for (const row of Object.values(day.grid)) for (const [p, x] of Object.entries(row)) if (x === g.id) delete row[p];
           }
           saveDay(); renderDay();
-        } }), el('span', {}, g.name)));
+        } }), el('span', {}, g.name), r && g.id === earlySuggestion(day)?.g ? el('span', { class: 'rec-tag' }, '⭐') : null));
     if (r) {
       row.append(
         el('span', { class: 'times' },
@@ -191,8 +191,36 @@ function renderRoster() {
     }
     list.append(row);
   });
+  renderEarlyHint(day);
   const n = rosterIds(day).length;
   $('#rosterCount').textContent = `(${n} עובדים${day.early ? ' · ⏰ ' + gName(day.early) : ''})`;
+}
+// Who should stand from 06:00: whoever did it least in the last 30 days, and longest ago
+function earlySuggestion(day) {
+  const cands = rosterIds(day).filter(g => day.roster[g].from === day.start);
+  if (cands.length < 2) return null;
+  const info = cands.map(g => {
+    let count = 0, last = null;
+    for (let age = 1; age <= 120; age++) {
+      const d = db.days[shiftDate(currentDate, -age)];
+      if (!d || !d.updatedAt || d.early !== g) continue;
+      if (last === null) last = age;
+      if (age <= 30) count++;
+    }
+    return { g, count, last };
+  });
+  info.sort((x, y) => x.count - y.count || (y.last ?? 1e9) - (x.last ?? 1e9) || gName(x.g).localeCompare(gName(y.g), 'he'));
+  return info[0];
+}
+function renderEarlyHint(day) {
+  const box = $('#earlyHint'); box.innerHTML = '';
+  const s = earlySuggestion(day);
+  if (!s) return;
+  const why = s.last === null ? 'עוד לא עמד מ-06:00' : `פעם אחרונה לפני ${s.last === 1 ? 'יום' : s.last + ' ימים'} · ${s.count} פעמים בחודש האחרון`;
+  if (day.early === s.g) { box.append(el('div', { class: 'rec ok-rec' }, `⭐ ⏰ ${gName(s.g)} – בהתאם להמלצה (${why})`)); return; }
+  box.append(el('div', { class: 'rec' },
+    el('span', {}, `⭐ מומלץ לעמוד מ-06:00: `, el('b', {}, gName(s.g)), el('small', {}, ` (${why})`)),
+    el('button', { class: 'chip accent', onclick: () => { day.early = s.g; saveDay(); renderDay(); } }, 'סמן ⏰')));
 }
 $('#rosterAll').onclick = () => {
   const day = getDay();
@@ -418,7 +446,7 @@ function drawImage() {
   x.fillStyle = '#f2f4f8'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#0f2a4a'; x.fillRect(0, 0, W, 86);
   x.fillStyle = '#fff'; x.textAlign = 'right'; x.textBaseline = 'middle';
-  x.font = font(700, 30); x.fillText('🛡️ סידור עבודה', W - pad, 34);
+  x.font = font(700, 30); x.fillText('🛡️ אבטחה חמושה – מעבר ארז', W - pad, 34);
   x.font = font(400, 20); x.fillStyle = '#f5b731'; x.fillText(prettyDate(currentDate) + '  ·  ' + ltr(`${day.start}–${day.end}`), W - pad, 66);
   let y = headH;
   const right = W - pad;
@@ -459,7 +487,7 @@ async function shareImage() {
   const blob = await new Promise(r => drawImage().toBlob(r, 'image/png'));
   const file = new File([blob], `סידור-${currentDate}.png`, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'סידור עבודה' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title: 'אבטחה חמושה – מעבר ארז' }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = el('a', { href: URL.createObjectURL(blob), download: file.name }); document.body.append(a); a.click(); a.remove();
   toast('התמונה נשמרה בהורדות');
@@ -530,7 +558,6 @@ function renderGuards() {
         db.guards = db.guards.filter(x => x !== g); saveMeta(); renderGuards();
       } }, 'מחק')));
   });
-  renderStats();
 }
 $('#guardForm').onsubmit = e => {
   e.preventDefault();
@@ -539,27 +566,106 @@ $('#guardForm').onsubmit = e => {
   $('#guardName').value = ''; $('#guardPhone').value = '';
   saveMeta(); renderGuards(); toast('נוסף: ' + name); $('#guardName').focus();
 };
-function renderStats() {
-  const box = $('#stats'); box.innerHTML = '';
-  const stat = {};
-  for (let age = 0; age < 30; age++) {
-    const d = db.days[shiftDate(isoDate(new Date()), -age)];
-    if (!d || !d.updatedAt) continue;
-    Object.keys(d.roster || {}).forEach(g => { stat[g] = stat[g] || { days: 0, hours: 0, pos: {} }; stat[g].days++; });
-    Object.values(d.grid || {}).forEach(row => Object.entries(row).forEach(([p, g]) => {
-      stat[g] = stat[g] || { days: 0, hours: 0, pos: {} }; stat[g].hours++; stat[g].pos[p] = (stat[g].pos[p] || 0) + 1;
-    }));
-  }
-  const ids = Object.keys(stat).filter(guardById);
-  if (!ids.length) return box.append(el('div', { class: 'empty-state' }, 'אין עדיין נתונים'));
-  const t = el('table', { class: 'grid stats' });
-  t.append(el('thead', {}, el('tr', {}, el('th', {}, 'מאבטח'), el('th', {}, 'ימים'), el('th', {}, 'שעות עמדה'), activePositions().map(p => el('th', {}, p.name)))));
-  const b = el('tbody');
-  ids.sort((a, c) => gName(a).localeCompare(gName(c), 'he')).forEach(g => b.append(el('tr', {},
-    el('th', { class: 'gname' }, gName(g)), el('td', {}, stat[g].days), el('td', {}, stat[g].hours),
-    activePositions().map(p => el('td', {}, stat[g].pos[p.id] || 0)))));
-  t.append(b); box.append(el('div', { class: 'grid-scroll' }, t));
+// ---------- Load distribution ----------
+let loadRange = null;
+function setLoadRange(days) {
+  const to = isoDate(new Date());
+  loadRange = { from: shiftDate(to, -(days - 1)), to, days };
+  renderLoad();
 }
+function computeLoad(from, to) {
+  const st = {}, S = g => st[g] = st[g] || { days: 0, present: 0, work: 0, early: 0, doubles: 0, pos: {} };
+  let nDays = 0;
+  for (let iso = from; iso <= to; iso = shiftDate(iso, 1)) {
+    const d = db.days[iso];
+    if (!d || !d.updatedAt || !Object.keys(d.grid || {}).some(k => Object.keys(d.grid[k]).length)) continue;
+    nDays++;
+    const slots = daySlots(d), pre = Math.max(0, toMin(d.start) - toMin('06:00')) / 60;
+    Object.keys(d.roster || {}).forEach(g => {
+      const s = S(g); s.days++;
+      if (d.early === g) { s.early++; s.present += pre; s.work += pre; }
+      let run = 0;
+      slots.forEach(sl => {
+        const h = (sl.end - sl.start) / 60;
+        if (isPresent(d, g, sl)) s.present += h;
+        const row = d.grid[sl.key] || {}, p = Object.keys(row).find(k => row[k] === g);
+        if (p) { s.work += h; s.pos[p] = (s.pos[p] || 0) + h; run++; if (run === 2) s.doubles++; }
+        else run = 0;
+      });
+    });
+  }
+  const ids = Object.keys(st).filter(guardById).filter(g => st[g].present > 0);
+  const totW = ids.reduce((x, g) => x + st[g].work, 0), totP = ids.reduce((x, g) => x + st[g].present, 0);
+  return { st, ids, nDays, avg: totP ? totW / totP : 0 };
+}
+const fmt = n => (Math.round(n * 10) / 10).toString();
+function renderLoad() {
+  if (!loadRange) { setLoadRange(30); return; }
+  $('#loadFrom').value = loadRange.from; $('#loadTo').value = loadRange.to;
+  $$('[data-range]').forEach(b => b.classList.toggle('on', +b.dataset.range === loadRange.days));
+  const { st, ids, nDays, avg } = computeLoad(loadRange.from, loadRange.to);
+  const bars = $('#loadBars'), stack = $('#loadStack'), table = $('#loadTable'), sum = $('#loadSummary');
+  [bars, stack, table, sum].forEach(x => x.innerHTML = '');
+  if (!ids.length) { sum.append(el('div', { class: 'empty-state' }, 'אין סידורים בתקופה הזו')); return; }
+  ids.forEach(g => { st[g].pct = st[g].work / st[g].present; st[g].diff = (st[g].pct - avg) * 100; });
+  const level = d => d > 3 ? 'high' : d < -3 ? 'low' : 'mid';
+  const highs = ids.filter(g => level(st[g].diff) === 'high'), lows = ids.filter(g => level(st[g].diff) === 'low');
+  sum.append(
+    el('div', { class: 'kpis' },
+      el('div', { class: 'kpi' }, el('b', {}, nDays), el('span', {}, 'ימי סידור')),
+      el('div', { class: 'kpi' }, el('b', {}, Math.round(avg * 100) + '%'), el('span', {}, 'ממוצע זמן בעמדה')),
+      el('div', { class: 'kpi' }, el('b', {}, ids.length), el('span', {}, 'מאבטחים'))),
+    el('p', { class: 'hint', style: 'margin:10px 0 0' }, highs.length || lows.length
+      ? `מעל הממוצע: ${highs.map(gName).join(', ') || '—'} · מתחת לממוצע: ${lows.map(gName).join(', ') || '—'}`
+      : '✅ העומס מחולק באופן שוויוני (כולם בטווח של ±3% מהממוצע)'));
+
+  // chart 1: % of shift time in position, with team average line
+  const maxPct = Math.max(avg, ...ids.map(g => st[g].pct)) * 1.1 || 1;
+  const sorted = [...ids].sort((x, y) => st[y].pct - st[x].pct);
+  const chart = el('div', { class: 'bars' });
+  sorted.forEach(g => {
+    const s = st[g], lv = level(s.diff);
+    chart.append(el('div', { class: 'bar-row' },
+      el('span', { class: 'bar-name' }, gName(g)),
+      el('div', { class: 'bar-track' },
+        el('div', { class: 'bar ' + lv, style: `width:${s.pct / maxPct * 100}%` }),
+        el('div', { class: 'avg-line', style: `right:${avg / maxPct * 100}%` })),
+      el('span', { class: 'bar-val' }, Math.round(s.pct * 100) + '%', el('small', { class: lv }, ` ${s.diff > 0 ? '+' : ''}${fmt(s.diff)}`))));
+  });
+  bars.append(chart, el('div', { class: 'legend' },
+    el('span', {}, el('i', { class: 'sw high' }), 'מעל הממוצע'), el('span', {}, el('i', { class: 'sw mid' }), 'בטווח ±3%'),
+    el('span', {}, el('i', { class: 'sw low' }), 'מתחת לממוצע'), el('span', {}, el('i', { class: 'sw line' }), 'ממוצע')));
+
+  // chart 2: hours per position
+  const positions = db.positions;
+  const maxW = Math.max(...ids.map(g => Object.values(st[g].pos).reduce((x, y) => x + y, 0))) || 1;
+  const ch2 = el('div', { class: 'bars' });
+  sorted.forEach(g => {
+    const s = st[g], tot = Object.values(s.pos).reduce((x, y) => x + y, 0);
+    ch2.append(el('div', { class: 'bar-row' },
+      el('span', { class: 'bar-name' }, gName(g)),
+      el('div', { class: 'bar-track' }, el('div', { class: 'stack', style: `width:${tot / maxW * 100}%` },
+        positions.filter(p => s.pos[p.id]).map(p => el('div', { style: `flex:${s.pos[p.id]};background:${posColor(p.id)}`, title: `${p.name}: ${fmt(s.pos[p.id])} ש'` }, s.pos[p.id] / maxW > 0.06 ? fmt(s.pos[p.id]) : '')))),
+      el('span', { class: 'bar-val' }, fmt(tot))));
+  });
+  stack.append(ch2, el('div', { class: 'legend' }, positions.filter(p => ids.some(g => st[g].pos[p.id])).map(p => el('span', {}, el('i', { class: 'sw', style: `background:${posColor(p.id)}` }), p.name))));
+
+  // table
+  const t = el('table', { class: 'grid stats' });
+  t.append(el('thead', {}, el('tr', {}, ['מאבטח', 'ימים', 'שעות משמרת', 'שעות עמדה', '% בעמדה', 'מול הממוצע', '⏰ 06:00', 'שעתיים רצוף'].map(x => el('th', {}, x)), positions.map(p => el('th', {}, p.name)))));
+  const b = el('tbody');
+  sorted.forEach(g => { const s = st[g]; b.append(el('tr', {},
+    el('th', { class: 'gname' }, gName(g)), el('td', {}, s.days), el('td', {}, fmt(s.present)), el('td', {}, fmt(s.work)),
+    el('td', {}, Math.round(s.pct * 100) + '%'), el('td', { class: level(s.diff) }, `${s.diff > 0 ? '+' : ''}${fmt(s.diff)}%`),
+    el('td', {}, s.early), el('td', {}, s.doubles), positions.map(p => el('td', {}, fmt(s.pos[p.id] || 0))))); });
+  t.append(b); table.append(el('div', { class: 'grid-scroll' }, t),
+    el('p', { class: 'hint', style: 'margin-top:8px' }, 'שעות המשמרת כוללות את השעה 06:00–07:00 של מי שסומן ⏰ (היא נספרת גם כשעת עמדה).'));
+}
+$$('[data-range]').forEach(b => b.onclick = () => setLoadRange(+b.dataset.range));
+$('#loadFrom').onchange = $('#loadTo').onchange = () => {
+  const f = $('#loadFrom').value, t = $('#loadTo').value;
+  if (f && t && f <= t) { loadRange = { from: f, to: t, days: 0 }; renderLoad(); }
+};
 
 // ---------- Positions ----------
 function renderPositions() {
@@ -665,7 +771,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('#installBtn').onclick = () => { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; $('#installBtn').hidden = true; } };
 
 // ---------- Start ----------
-function renderAll() { renderDay(); renderGuards(); renderPositions(); renderSettings(); }
+function renderAll() { renderDay(); renderGuards(); renderPositions(); renderSettings(); if ($('#view-load').classList.contains('active')) renderLoad(); }
 renderAll();
 setSync('off', Drive.wasConnected() ? 'לחץ לסנכרון' : 'לא מחובר');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

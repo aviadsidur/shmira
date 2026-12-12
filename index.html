@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="סידור אבטחה">
-  <title>סידור עבודה – מערך אבטחה</title>
+  <meta name="apple-mobile-web-app-title" content="מעבר ארז">
+  <title>אבטחה חמושה – מעבר ארז</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,7 +16,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">🛡️ סידור אבטחה</div>
+    <div class="brand">🛡️ אבטחה חמושה – מעבר ארז</div>
     <button id="syncBtn" class="sync" title="סנכרון עם Google Drive">
       <span id="syncDot" class="dot off"></span><span id="syncText">לא מחובר</span>
     </button>
@@ -38,6 +38,7 @@
       <details class="card" id="rosterCard" open>
         <summary><h2>1. מי עובד היום <small id="rosterCount"></small></h2></summary>
         <p class="hint">סמן מי עובד. אפשר לשנות שעת הגעה/יציאה, ולסמן ⏰ את מי שעומד מ-06:00 (יתחיל במנוחה).</p>
+        <div id="earlyHint"></div>
         <div id="rosterList"></div>
         <div class="form-row tight">
           <button id="rosterAll" class="chip">סמן את כולם</button>
@@ -103,9 +104,35 @@
         <h2>מצבת מאבטחים <small id="guardTotal"></small></h2>
         <div id="guardList" class="list"></div>
       </div>
+    </section>
+
+    <!-- ===== Load distribution ===== -->
+    <section id="view-load" class="view">
       <div class="card">
-        <h2>סטטיסטיקה – 30 יום אחרונים</h2>
-        <div id="stats"></div>
+        <h2>התפלגות עומס</h2>
+        <div class="row-actions">
+          <button class="chip" data-range="7">שבוע</button>
+          <button class="chip" data-range="30">חודש</button>
+          <button class="chip" data-range="90">3 חודשים</button>
+        </div>
+        <div class="form-row">
+          <label class="field">מתאריך<input type="date" id="loadFrom"></label>
+          <label class="field">עד תאריך<input type="date" id="loadTo"></label>
+        </div>
+        <div id="loadSummary" class="load-summary"></div>
+      </div>
+      <div class="card">
+        <h2>אחוז זמן בעמדה</h2>
+        <p class="hint">מתוך השעות שכל מאבטח היה במשמרת – כמה הוא עמד בעמדה. הקו המקווקו = ממוצע הצוות.</p>
+        <div id="loadBars"></div>
+      </div>
+      <div class="card">
+        <h2>חלוקה לפי עמדות (שעות)</h2>
+        <div id="loadStack"></div>
+      </div>
+      <div class="card">
+        <h2>טבלה מפורטת</h2>
+        <div id="loadTable"></div>
       </div>
     </section>
 
@@ -185,12 +212,13 @@
         </ul>
         <button id="installBtn" class="primary" hidden>התקן עכשיו</button>
       </div>
-      <p class="version">גרסה 2.3</p>
+      <p class="version">גרסה 2.4</p>
     </section>
   </main>
 
   <nav class="tabbar">
     <button data-view="day" class="active"><span>📋</span>סידור</button>
+    <button data-view="load"><span>📊</span>עומס</button>
     <button data-view="guards"><span>👮</span>מאבטחים</button>
     <button data-view="positions"><span>📍</span>עמדות</button>
     <button data-view="settings"><span>⚙️</span>הגדרות</button>

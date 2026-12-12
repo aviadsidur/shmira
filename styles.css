@@ -34,7 +34,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
   background: var(--navy); color: #fff;
 }
-.brand { font-weight: 700; font-size: 18px; }
+.brand { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar { gap: 10px; }
+.sync { flex: none; }
+@media (max-width: 380px) { .brand { font-size: 15px; } #syncText { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .sync { background: rgba(255,255,255,.12); border: 0; color: #fff; border-radius: 999px; padding: 6px 12px; display: flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #999; }
 .dot.ok { background: #3ddc84; } .dot.busy { background: var(--gold); } .dot.err { background: #ff6b6b; } .dot.off { background: #8892a6; }
@@ -100,7 +103,7 @@ button.danger { color: var(--bad); }
   display: flex; background: var(--card); border-top: 1px solid var(--line);
   padding-bottom: var(--safe-b);
 }
-.tabbar button { flex: 1; border: 0; border-radius: 0; background: none; padding: 8px 0 10px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tabbar button { flex: 1; border: 0; border-radius: 0; background: none; padding: 8px 0 10px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .tabbar button span { font-size: 20px; }
 .tabbar button.active { color: var(--navy); font-weight: 700; }
 @media (prefers-color-scheme: dark) { .tabbar button.active { color: var(--gold); } }
@@ -123,13 +126,14 @@ details.card[open] > summary { margin-bottom: 10px; }
 
 .roster-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-height: 44px; }
 .roster-row:last-child { border-bottom: 0; }
-.roster-name { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+.roster-name { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 84px; }
+.times { flex: none; }
 .roster-name input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--navy); }
 .roster-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster-row:not(.on) .roster-name { color: var(--muted); }
 .times { display: flex; align-items: center; gap: 4px; direction: ltr; }
-select.mini { padding: 6px 4px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); font-size: 16px; }
-.early { padding: 4px 8px; font-size: 18px; opacity: .35; border-radius: 8px; }
+select.mini { -webkit-appearance: none; appearance: none; padding: 6px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); font-size: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.early { flex: none; padding: 4px 6px; font-size: 18px; opacity: .35; border-radius: 8px; }
 .early.on { opacity: 1; background: var(--gold); border-color: var(--gold); }
 
 .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
@@ -194,6 +198,37 @@ button:disabled { opacity: .3; }
 @keyframes pop { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
 .lottery button { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.2); margin-top: 20px; }
 .lottery button.primary { background: var(--gold); color: #1a2233; border-color: var(--gold); }
+
+/* early-guard suggestion */
+.rec { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: #fff6dc; color: #6b4a00; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
+.rec small { opacity: .8; }
+.rec.ok-rec { background: #e3f6ea; color: #14622f; }
+@media (prefers-color-scheme: dark) { .rec { background: #3a2f12; color: #ffd98a; } .rec.ok-rec { background: #12351f; color: #9be3b5; } }
+.rec-tag { font-size: 14px; }
+
+/* load tab */
+.chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.kpis { display: flex; gap: 8px; margin-top: 12px; }
+.kpi { flex: 1; background: var(--bg); border-radius: 10px; padding: 10px; text-align: center; }
+.kpi b { display: block; font-size: 22px; }
+.kpi span { font-size: 12px; color: var(--muted); }
+.bars { display: flex; flex-direction: column; gap: 8px; }
+.bar-row { display: flex; align-items: center; gap: 8px; }
+.bar-name { width: 72px; flex: none; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { flex: 1; position: relative; height: 22px; background: var(--bg); border-radius: 6px; }
+.bar { position: absolute; right: 0; top: 0; bottom: 0; border-radius: 6px; }
+.bar.high { background: #e8833a; } .bar.mid { background: #1f9d55; } .bar.low { background: #2f6fdb; }
+.avg-line { position: absolute; top: -3px; bottom: -3px; border-right: 2px dashed var(--text); opacity: .6; }
+.bar-val { width: 70px; flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar-val small { font-weight: 500; font-size: 11px; }
+small.high, td.high { color: #c2611a; } small.low, td.low { color: #2f6fdb; } small.mid, td.mid { color: #1f9d55; }
+.stack { display: flex; height: 100%; border-radius: 6px; overflow: hidden; }
+.stack div { color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.legend span { display: flex; align-items: center; gap: 4px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw.high { background: #e8833a; } .sw.mid { background: #1f9d55; } .sw.low { background: #2f6fdb; }
+.sw.line { width: 0; height: 12px; border-right: 2px dashed var(--text); border-radius: 0; }
 
 @media print {
   .topbar, .tabbar, .row-actions, .share-bar, .datebar .icon-btn, .hint, details.card, .seg, #warnings, .sheet, .lottery { display: none !important; }
