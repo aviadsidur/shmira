@@ -64,7 +64,7 @@ function prevDayWithRoster(iso) {
 function newDay(iso) {
   const s = db.settings, prev = prevDayWithRoster(iso), roster = {};
   if (prev) Object.keys(db.days[prev].roster).forEach(g => { if (guardById(g)?.active !== false && guardById(g)) roster[g] = { from: s.start, to: s.end }; });
-  return { start: s.start, end: s.end, sw: s.sw, roster, early: null, closedAll: [], closed: {}, grid: {}, locked: {}, notes: '', updatedAt: 0 };
+  return { start: s.start, end: s.end, sw: s.sw, roster, early: null, opening: [], closedAll: [], closed: {}, grid: {}, locked: {}, notes: '', updatedAt: 0 };
 }
 function getDay(iso = currentDate) {
   if (!db.days[iso]) db.days[iso] = newDay(iso);
@@ -112,7 +112,12 @@ function buildCtx(day, fromIdx = 0) {
     },
     histPos: (g, key, p) => histPos[g + key + p] || 0,
     histPatterns: g => histPat[g] || [],
-    preWork: day.early && preMin > 0 ? { [day.early]: Math.round(preMin / 60) } : {}
+    preWork: (() => {
+      const w = {};
+      (day.opening || []).forEach(g => { if (g !== day.early && day.roster[g]) w[g] = 0.75; }); // opening team: a bit more rest
+      if (day.early && preMin > 0) w[day.early] = Math.round(preMin / 60);
+      return w;
+    })()
   };
 }
 function gridArray(day) { return daySlots(day).map(s => day.grid[s.key] || {}); }
@@ -176,6 +181,7 @@ function renderRoster() {
           else {
             delete day.roster[g.id];
             if (day.early === g.id) day.early = null;
+            day.opening = (day.opening || []).filter(x => x !== g.id);
             for (const row of Object.values(day.grid)) for (const [p, x] of Object.entries(row)) if (x === g.id) delete row[p];
           }
           saveDay(); renderDay();
@@ -185,41 +191,57 @@ function renderRoster() {
         el('span', { class: 'times' },
           timeSelect(times.slice(0, -1), r.from, v => { r.from = v; saveDay(); renderDay(); }), '–',
           timeSelect(times.slice(1), r.to, v => { r.to = v; saveDay(); renderDay(); })),
+        el('button', { class: 'early' + ((day.opening || []).includes(g.id) ? ' on open' : ''), title: 'צוות פתיחה מוקדמת', onclick: () => {
+          const op = day.opening = day.opening || [];
+          if (op.includes(g.id)) { day.opening = op.filter(x => x !== g.id); if (day.early === g.id) day.early = null; }
+          else op.push(g.id);
+          saveDay(); renderDay();
+        } }, '🌅'),
         el('button', { class: 'early' + (day.early === g.id ? ' on' : ''), title: 'עומד מ-06:00 – מתחיל במנוחה', onclick: () => {
-          day.early = day.early === g.id ? null : g.id; saveDay(); renderDay();
+          day.early = day.early === g.id ? null : g.id;
+          if (day.early) { day.opening = day.opening || []; if (!day.opening.includes(g.id)) day.opening.push(g.id); }
+          saveDay(); renderDay();
         } }, '⏰'));
     }
     list.append(row);
   });
   renderEarlyHint(day);
   const n = rosterIds(day).length;
-  $('#rosterCount').textContent = `(${n} עובדים${day.early ? ' · ⏰ ' + gName(day.early) : ''})`;
+  const nOpen = (day.opening || []).filter(g => day.roster[g]).length;
+  $('#rosterCount').textContent = `(${n} עובדים${nOpen ? ' · 🌅 ' + nOpen : ''}${day.early ? ' · ⏰ ' + gName(day.early) : ''})`;
 }
 // Who should stand from 06:00: whoever did it least in the last 30 days, and longest ago
+// Who from the opening team should stand from 06:00: lowest share of "06:00" out of their opening days, then longest ago
 function earlySuggestion(day) {
-  const cands = rosterIds(day).filter(g => day.roster[g].from === day.start);
+  const cands = rosterIds(day).filter(g => (day.opening || []).includes(g));
   if (cands.length < 2) return null;
   const info = cands.map(g => {
-    let count = 0, last = null;
+    let count = 0, opened = 0, last = null;
     for (let age = 1; age <= 120; age++) {
       const d = db.days[shiftDate(currentDate, -age)];
-      if (!d || !d.updatedAt || d.early !== g) continue;
-      if (last === null) last = age;
-      if (age <= 30) count++;
+      if (!d || !d.updatedAt) continue;
+      const inOpen = (d.opening || []).includes(g) || d.early === g;
+      if (d.early === g && last === null) last = age;
+      if (age <= 60 && inOpen) { opened++; if (d.early === g) count++; }
     }
-    return { g, count, last };
+    return { g, count, opened, rate: opened ? count / opened : 0, last };
   });
-  info.sort((x, y) => x.count - y.count || (y.last ?? 1e9) - (x.last ?? 1e9) || gName(x.g).localeCompare(gName(y.g), 'he'));
+  info.sort((x, y) => x.rate - y.rate || x.count - y.count || (y.last ?? 1e9) - (x.last ?? 1e9) || gName(x.g).localeCompare(gName(y.g), 'he'));
   return info[0];
 }
 function renderEarlyHint(day) {
   const box = $('#earlyHint'); box.innerHTML = '';
+  const nOpen = rosterIds(day).filter(g => (day.opening || []).includes(g)).length;
+  if (rosterIds(day).length && nOpen < 2 && !day.early) {
+    box.append(el('div', { class: 'rec info-rec' }, '🌅 סמן את צוות הפתיחה המוקדמת – ואמליץ מי מהם יעמוד מ-06:00'));
+    return;
+  }
   const s = earlySuggestion(day);
   if (!s) return;
-  const why = s.last === null ? 'עוד לא עמד מ-06:00' : `פעם אחרונה לפני ${s.last === 1 ? 'יום' : s.last + ' ימים'} · ${s.count} פעמים בחודש האחרון`;
+  const why = s.last === null ? 'עוד לא עמד מ-06:00' : `פעם אחרונה לפני ${s.last === 1 ? 'יום' : s.last + ' ימים'} · ${s.count} מתוך ${s.opened} פתיחות בחודשיים האחרונים`;
   if (day.early === s.g) { box.append(el('div', { class: 'rec ok-rec' }, `⭐ ⏰ ${gName(s.g)} – בהתאם להמלצה (${why})`)); return; }
   box.append(el('div', { class: 'rec' },
-    el('span', {}, `⭐ מומלץ לעמוד מ-06:00: `, el('b', {}, gName(s.g)), el('small', {}, ` (${why})`)),
+    el('span', {}, `⭐ מצוות הפתיחה, מומלץ לעמוד מ-06:00: `, el('b', {}, gName(s.g)), el('small', {}, ` (${why})`)),
     el('button', { class: 'chip accent', onclick: () => { day.early = s.g; saveDay(); renderDay(); } }, 'סמן ⏰')));
 }
 $('#rosterAll').onclick = () => {
@@ -232,7 +254,7 @@ $('#rosterPrev').onclick = () => {
   if (!prev) return toast('אין יום קודם');
   const day = getDay(); day.roster = {};
   Object.keys(db.days[prev].roster).forEach(g => { if (guardById(g)) day.roster[g] = { from: day.start, to: day.end }; });
-  day.early = null; saveDay(); renderDay(); toast('הועתק מ' + prettyDate(prev));
+  day.early = null; day.opening = []; saveDay(); renderDay(); toast('הועתק מ' + prettyDate(prev));
 };
 
 function changeHours(field, value) {
@@ -256,7 +278,9 @@ function renderGrid() {
   const fs = $('#fromSlot'), prevVal = fs.value; fs.innerHTML = '';
   slots.forEach((s, i) => fs.append(el('option', { value: i }, s.key)));
   const nowIdx = currentDate === isoDate(new Date()) ? slots.findIndex(s => { const m = new Date().getHours() * 60 + new Date().getMinutes(); return m >= s.start && m < s.end; }) : -1;
-  fs.value = prevVal && +prevVal < slots.length && renderGrid._date === currentDate ? prevVal : String(Math.max(0, nowIdx));
+  // default "from": the current hour, but only if the earlier hours already have a schedule
+  const earlierFilled = nowIdx > 0 && slots.slice(0, nowIdx).some(s => Object.keys(day.grid[s.key] || {}).length);
+  fs.value = prevVal && +prevVal < slots.length && renderGrid._date === currentDate ? prevVal : String(earlierFilled ? nowIdx : 0);
   renderGrid._date = currentDate;
 
   const positions = activePositions();
@@ -313,7 +337,7 @@ function buildGuardTable(table, day, issues = {}) {
   const body = el('tbody');
   guardRows(day).forEach(({ g, cells, hours }) => {
     body.append(el('tr', {},
-      el('th', { class: 'gname' }, gName(g), day.early === g ? ' ⏰' : ''),
+      el('th', { class: 'gname' }, gName(g), day.early === g ? ' ⏰' : (day.opening || []).includes(g) ? ' 🌅' : ''),
       cells.map(c => c.p
         ? el('td', { class: 'gcell', style: `--c:${posColor(c.p)}` }, posById(c.p)?.name || '?')
         : el('td', { class: 'gcell ' + (c.present ? 'rest' : 'absent') }, c.present ? 'מנוחה' : '')),
@@ -461,7 +485,7 @@ function drawImage() {
   rows.forEach((r, i) => {
     x.fillStyle = i % 2 ? '#f7f9fc' : '#fff'; x.fillRect(pad, y, W - pad * 2, rowH);
     x.fillStyle = '#1a2233'; x.font = font(700, 18); x.textAlign = 'right';
-    x.fillText(gName(r.g) + (day.early === r.g ? ' ⏰' : ''), right - 12, y + rowH / 2);
+    x.fillText(gName(r.g) + (day.early === r.g ? ' ⏰' : (day.opening || []).includes(r.g) ? ' 🌅' : ''), right - 12, y + rowH / 2);
     r.cells.forEach((cl, j) => {
       const cx = cellX(j) + 4, cy = y + 6, w = cellW - 8, h = rowH - 12;
       if (cl.p) {
@@ -574,7 +598,7 @@ function setLoadRange(days) {
   renderLoad();
 }
 function computeLoad(from, to) {
-  const st = {}, S = g => st[g] = st[g] || { days: 0, present: 0, work: 0, early: 0, doubles: 0, pos: {} };
+  const st = {}, S = g => st[g] = st[g] || { days: 0, present: 0, work: 0, early: 0, opening: 0, doubles: 0, pos: {} };
   let nDays = 0;
   for (let iso = from; iso <= to; iso = shiftDate(iso, 1)) {
     const d = db.days[iso];
@@ -584,6 +608,7 @@ function computeLoad(from, to) {
     Object.keys(d.roster || {}).forEach(g => {
       const s = S(g); s.days++;
       if (d.early === g) { s.early++; s.present += pre; s.work += pre; }
+      if ((d.opening || []).includes(g) || d.early === g) s.opening++;
       let run = 0;
       slots.forEach(sl => {
         const h = (sl.end - sl.start) / 60;
@@ -652,12 +677,12 @@ function renderLoad() {
 
   // table
   const t = el('table', { class: 'grid stats' });
-  t.append(el('thead', {}, el('tr', {}, ['מאבטח', 'ימים', 'שעות משמרת', 'שעות עמדה', '% בעמדה', 'מול הממוצע', '⏰ 06:00', 'שעתיים רצוף'].map(x => el('th', {}, x)), positions.map(p => el('th', {}, p.name)))));
+  t.append(el('thead', {}, el('tr', {}, ['מאבטח', 'ימים', 'שעות משמרת', 'שעות עמדה', '% בעמדה', 'מול הממוצע', '🌅 פתיחה', '⏰ 06:00', 'שעתיים רצוף'].map(x => el('th', {}, x)), positions.map(p => el('th', {}, p.name)))));
   const b = el('tbody');
   sorted.forEach(g => { const s = st[g]; b.append(el('tr', {},
     el('th', { class: 'gname' }, gName(g)), el('td', {}, s.days), el('td', {}, fmt(s.present)), el('td', {}, fmt(s.work)),
     el('td', {}, Math.round(s.pct * 100) + '%'), el('td', { class: level(s.diff) }, `${s.diff > 0 ? '+' : ''}${fmt(s.diff)}%`),
-    el('td', {}, s.early), el('td', {}, s.doubles), positions.map(p => el('td', {}, fmt(s.pos[p.id] || 0))))); });
+    el('td', {}, s.opening), el('td', {}, s.early), el('td', {}, s.doubles), positions.map(p => el('td', {}, fmt(s.pos[p.id] || 0))))); });
   t.append(b); table.append(el('div', { class: 'grid-scroll' }, t),
     el('p', { class: 'hint', style: 'margin-top:8px' }, 'שעות המשמרת כוללות את השעה 06:00–07:00 של מי שסומן ⏰ (היא נספרת גם כשעת עמדה).'));
 }

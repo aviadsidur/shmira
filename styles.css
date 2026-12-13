@@ -124,17 +124,18 @@ details.card[open] > summary { margin-bottom: 10px; }
 .form-row .field { flex: 1 1 90px; margin: 0; }
 .field select { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); }
 
-.roster-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-height: 44px; }
+.roster-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); min-height: 44px; }
 .roster-row:last-child { border-bottom: 0; }
-.roster-name { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 84px; }
+.roster-name { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; cursor: pointer; min-width: 64px; }
 .times { flex: none; }
 .roster-name input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--navy); }
 .roster-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster-row:not(.on) .roster-name { color: var(--muted); }
 .times { display: flex; align-items: center; gap: 4px; direction: ltr; }
-select.mini { -webkit-appearance: none; appearance: none; padding: 6px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); font-size: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-.early { flex: none; padding: 4px 6px; font-size: 18px; opacity: .35; border-radius: 8px; }
+select.mini { -webkit-appearance: none; appearance: none; padding: 6px 5px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); font-size: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.early { flex: none; padding: 4px 3px; min-width: 34px; font-size: 18px; opacity: .35; border-radius: 8px; }
 .early.on { opacity: 1; background: var(--gold); border-color: var(--gold); }
+.early.on.open { background: #ffd9a8; border-color: #f0a860; }
 
 .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
 .card-head h2 { margin: 0; }
@@ -202,8 +203,10 @@ button:disabled { opacity: .3; }
 /* early-guard suggestion */
 .rec { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: #fff6dc; color: #6b4a00; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
 .rec small { opacity: .8; }
+.rec.info-rec { background: var(--bg); color: var(--muted); }
 .rec.ok-rec { background: #e3f6ea; color: #14622f; }
-@media (prefers-color-scheme: dark) { .rec { background: #3a2f12; color: #ffd98a; } .rec.ok-rec { background: #12351f; color: #9be3b5; } }
+@media (prefers-color-scheme: dark) { .rec { background: #3a2f12; color: #ffd98a; } .rec.info-rec { background: var(--bg); color: var(--muted); }
+.rec.ok-rec { background: #12351f; color: #9be3b5; } }
 .rec-tag { font-size: 14px; }
 
 /* load tab */
