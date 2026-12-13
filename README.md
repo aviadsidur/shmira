@@ -1,7 +1,7 @@
 # 🛡️ אבטחה חמושה – מעבר ארז
 
 אפליקציית PWA לניהול סידור עבודה יומי (משמרת בוקר) למערך אבטחה.
-עובדת באייפון, אנדרואיד, מק ווינדוס, גם בלי אינטרנט. הנתונים נשמרים במכשיר ומסתנכרנים לקובץ ב-Google Drive.
+עובדת באייפון, אנדרואיד, מק ווינדוס, גם בלי אינטרנט. הנתונים נשמרים ב-Firebase (Google): כל שינוי נשמר מיד ומופיע אצל כל המנהלים תוך שנייה, גם בלי אינטרנט זמנית.
 
 ## מה יש באפליקציה
 - **סבב שעתי** 07:00–16:00 (ניתן לשינוי), עמדות א', ב', רחבה, ג'
@@ -67,40 +67,13 @@
 
 ✅ בשלב הזה האפליקציה כבר עובדת ושומרת במכשיר. החלק הבא מוסיף את Google Drive.
 
-## חלק ב׳ – חיבור ל-Google Drive (כ-15 דקות, פעם אחת)
+## חלק ב׳ – Firebase (מסד הנתונים)
+הנתונים נשמרים ב-Firebase, בפרויקט `shmira-f11e7`. הפרטים נמצאים ב-`config.js`, וכללי האבטחה ב-`firestore.rules` (מודבקים ב-Firebase ← Firestore ← Rules).
+- **התחברות:** כל מנהל מתחבר עם חשבון ה-Google שלו, ונשאר מחובר.
+- **הוספת מנהל:** ⚙️ הגדרות ← מנהלים ← מקלידים את ה-Gmail שלו ← הוסף מנהל. רק המנהל הראשי (aviadwork7@gmail.com) יכול להוסיף או להסיר.
 
-Google דורשת שכל אפליקציה שניגשת ל-Drive תירשם אצלה ותקבל מזהה (Client ID).
-
-**5. יצירת פרויקט**
-console.cloud.google.com ← בחירת פרויקט למעלה ← **New Project** ← שם: `shmira` ← Create
-
-**6. הפעלת Drive API**
-בתפריט: **APIs & Services** ← **Library** ← חפש `Google Drive API` ← **Enable**
-
-**7. מסך ההסכמה**
-**APIs & Services** ← **OAuth consent screen** (או **Google Auth Platform**) ← Get started
-- App name: `סידור אבטחה`, User support email: המייל שלך
-- Audience: **External**
-- Contact email: המייל שלך ← Create
-- במסך **Audience** ← **Test users** ← **Add users** ← הוסף את כתובת ה-Gmail שלך (ושל כל מי שישתמש באפליקציה)
-
-**8. יצירת Client ID**
-**Clients** (או **Credentials** ← Create credentials ← OAuth client ID)
-- Application type: **Web application**
-- Authorized JavaScript origins ← Add URI: `https://<שם-המשתמש>.github.io` (בלי `/shmira` ובלי `/` בסוף)
-- Create ← העתק את ה-**Client ID** (נגמר ב-`.apps.googleusercontent.com`)
-
-**9. חיבור באפליקציה**
-פתח את האפליקציה ← ⚙️ הגדרות ← הדבק את ה-Client ID ← **התחבר ל-Google Drive** ← אשר בחלון של Google.
-(Google תציג אזהרה "Google hasn't verified this app". זה תקין לאפליקציה פרטית שלך: לחץ **Continue**. Google תבקש הרשאה ל-Drive. האפליקציה משתמשת בה רק כדי לקרוא ולכתוב את קובץ הנתונים, וכך מנהלים נוספים יכולים לעבוד על קובץ משותף.)
-מעכשיו כל שינוי נשמר אוטומטית לקובץ `shmira-db.json` ב-Drive שלך.
-
-## חלק ג׳ – הוספת מנהלים נוספים
-1. ב-Google Cloud: **Audience** ← **Test users** ← הוסף את ה-Gmail של המנהל
-2. באפליקציה שלך: ⚙️ הגדרות ← **העתק קישור לקובץ הנתונים**
-3. פתח את הקישור ב-Drive ← **שיתוף** ← הוסף את המנהל כ**עורך**
-4. שלח למנהל את כתובת האפליקציה, את ה-Client ID ואת הקישור לקובץ
-5. המנהל: ⚙️ הגדרות ← מדביק Client ID ← מדביק את הקישור ← **השתמש בקובץ** ← **התחבר ל-Google Drive**
+## חלק ג׳ – (לא בשימוש) Google Drive
+מגרסה 3.0 האפליקציה לא משתמשת יותר ב-Google Drive. הקובץ `shmira-db.json` ב-Drive נשאר כגיבוי ישן.
 
 ## חלק ד׳ – התקנה במכשירים
 - **אייפון:** Safari ← שיתוף ← הוסף למסך הבית

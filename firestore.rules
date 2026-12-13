@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function email() { return request.auth.token.email.lower(); }
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isOwner() { return signedIn() && email() == 'aviadwork7@gmail.com'; }
+    function managersDoc() { return /databases/$(database)/documents/config/managers; }
+    function isManager() {
+      return isOwner() || (signedIn() && exists(managersDoc()) && email() in get(managersDoc()).data.emails);
+    }
+
+    // List of managers: every manager can read it, only the main manager can change it
+    match /config/managers {
+      allow read: if isManager();
+      allow write: if isOwner();
+    }
+    // Guards, positions, settings and the daily schedules: managers only
+    match /app/{docId} {
+      allow read, write: if isManager();
+    }
+    match /days/{dayId} {
+      allow read, write: if isManager();
+    }
+  }
+}

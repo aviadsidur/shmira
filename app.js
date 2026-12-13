@@ -26,7 +26,6 @@ function loadLocal() {
   } catch { return defaultDb(); }
 }
 let db = loadLocal();
-setTimeout(() => Object.keys(db.days).forEach(snapshot), 0);
 if (!localStorage.getItem(LS_KEY)) localStorage.setItem(LS_KEY, JSON.stringify(db));
 let currentDate = isoDate(new Date());
 let mode = 'pos';
@@ -63,53 +62,23 @@ function applySection(day, name, v) {
     Object.assign(day.locked, v.locked);
   }
 }
-// a part this device never edited counts as oldest (0); days saved before this version use the day's time
-const sectionTs = (day, name) => day.ts ? (day.ts[name] || 0) : (day.updatedAt || 0);
-const lastSaved = {}; // iso -> JSON of each section as last saved on this device
+const lastSaved = {}; // iso -> JSON of each section as last saved, to send only what changed
 function snapshot(iso) {
   const d = db.days[iso]; if (!d) return;
   lastSaved[iso] = Object.fromEntries(Object.entries(daySections(d)).map(([k, v]) => [k, JSON.stringify(v)]));
 }
 function saveDay() {
-  const d = db.days[currentDate], now = Date.now(), prev = lastSaved[currentDate] || {};
-  d.ts = d.ts || {};
-  const cur = daySections(d);
-  const names = new Set([...Object.keys(cur), ...Object.keys(prev)]);
-  names.forEach(n => { if (JSON.stringify(cur[n] ?? null) !== (prev[n] ?? null)) d.ts[n] = now; });
-  d.updatedAt = now; db.updatedAt = now;
-  snapshot(currentDate);
-  writeLocal(); scheduleSync();
+  const d = db.days[currentDate], prev = lastSaved[currentDate] || {};
+  const cur = daySections(d), changed = [];
+  new Set([...Object.keys(cur), ...Object.keys(prev)]).forEach(n => { if (JSON.stringify(cur[n] ?? null) !== (prev[n] ?? null)) changed.push(n); });
+  if (!d.updatedAt) ['roster', 'hours', 'closedAll', 'notes'].forEach(n => { if (!changed.includes(n)) changed.push(n); });
+  d.updatedAt = Date.now(); db.updatedAt = d.updatedAt;
+  snapshot(currentDate); writeLocal();
+  if (window.Cloud && Cloud.user() && changed.length) Cloud.saveDay(currentDate, d, changed);
 }
-function saveMeta() { db.metaUpdatedAt = db.updatedAt = Date.now(); writeLocal(); scheduleSync(); }
-
-// Merge two copies (another manager may have saved meanwhile): newest version of each day wins
-// Merge another copy (from Drive) INTO the local data, section by section: the newest version of each part wins.
-// Changes the local objects in place, so screens that are open keep working on the right data.
-function mergeInto(local, remote) {
-  let changed = false;
-  if ((remote.metaUpdatedAt || 0) > (local.metaUpdatedAt || 0)) {
-    local.guards = remote.guards; local.positions = remote.positions; local.settings = remote.settings;
-    local.metaUpdatedAt = remote.metaUpdatedAt; changed = true;
-  }
-  for (const [iso, rd] of Object.entries(remote.days || {})) {
-    if (!rd.updatedAt) continue;
-    const ld = local.days[iso];
-    if (!ld || !ld.updatedAt) { local.days[iso] = rd; changed = true; continue; }
-    const ls = daySections(ld), rs = daySections(rd);
-    const names = new Set([...Object.keys(ls), ...Object.keys(rs)]);
-    ld.ts = ld.ts || {};
-    names.forEach(n => {
-      const rt = sectionTs(rd, n), lt = sectionTs(ld, n);
-      if (rt > lt && JSON.stringify(rs[n] ?? null) !== JSON.stringify(ls[n] ?? null)) {
-        applySection(ld, n, rs[n] || (n.startsWith('slot:') ? { grid: {}, closed: [], locked: {} } : ls[n]));
-        ld.ts[n] = rt; changed = true;
-      }
-    });
-    if ((rd.updatedAt || 0) > ld.updatedAt) ld.updatedAt = rd.updatedAt;
-    snapshot(iso);
-  }
-  local.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
-  return changed;
+function saveMeta() {
+  db.metaUpdatedAt = db.updatedAt = Date.now(); writeLocal();
+  if (window.Cloud && Cloud.user()) Cloud.saveMeta({ guards: db.guards, positions: db.positions, settings: db.settings, metaUpdatedAt: db.metaUpdatedAt });
 }
 
 // ---------- Dates ----------
@@ -785,21 +754,12 @@ $('#posForm').onsubmit = e => {
 function renderSettings() {
   $('#defStyle').value = db.settings.style || 'spread';
   $('#defStart').value = db.settings.start; $('#defEnd').value = db.settings.end; $('#defSw').value = String(db.settings.sw);
-  $('#clientId').value = Drive.clientId();
+  renderAccount();
 }
 $('#defStyle').onchange = e => { db.settings.style = e.target.value; saveMeta(); toast('נשמר – ישפיע בשיבוץ הבא'); };
 $('#defStart').onchange = e => { db.settings.start = e.target.value; saveMeta(); };
 $('#defEnd').onchange = e => { db.settings.end = e.target.value; saveMeta(); };
 $('#defSw').onchange = e => { db.settings.sw = +e.target.value; saveMeta(); };
-$('#copyLinkBtn').onclick = async () => {
-  const link = Drive.fileLink();
-  if (!link) return toast('קודם התחבר ל-Drive');
-  try { await navigator.clipboard.writeText(link); toast('הקישור הועתק'); } catch { prompt('העתק את הקישור:', link); }
-};
-$('#useLinkBtn').onclick = () => {
-  if (!Drive.setFileFromLink($('#fileLink').value)) return toast('קישור לא תקין');
-  toast('נשמר – עכשיו התחבר ל-Drive'); $('#fileLink').value = '';
-};
 $('#exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: `shmira-backup-${isoDate(new Date())}.json` });
@@ -812,48 +772,123 @@ $('#importFile').onchange = async e => {
     if (data.version !== 2 || !Array.isArray(data.guards)) throw 0;
     if (!confirm('הייבוא יחליף את כל הנתונים. להמשיך?')) return;
     db = Object.assign(defaultDb(), data); db.metaUpdatedAt = db.updatedAt = Date.now();
-    Object.values(db.days).forEach(d => { if (d.updatedAt) d.updatedAt = Date.now(); });
-    Object.keys(db.days).forEach(iso => { const d = db.days[iso]; if (d.updatedAt) { d.ts = {}; Object.keys(daySections(d)).forEach(n => d.ts[n] = Date.now()); } snapshot(iso); });
-    writeLocal(); scheduleSync(); renderAll(); toast('הנתונים יובאו');
+    Object.keys(db.days).forEach(snapshot); writeLocal(); renderAll();
+    if (window.Cloud && Cloud.user()) { await Cloud.migrate(db); toast('הנתונים יובאו ונשמרו בענן'); } else toast('הנתונים יובאו');
   } catch { toast('קובץ לא תקין'); }
   e.target.value = '';
 };
 
-// ---------- Google Drive sync ----------
-let syncTimer = null, syncing = false;
-function setSync(state, text) { $('#syncDot').className = 'dot ' + state; $('#syncText').textContent = text; $('#driveStatus').textContent = text; }
-function scheduleSync() {
-  if (!Drive.wasConnected()) return;
-  clearTimeout(syncTimer); setSync('busy', 'ממתין לשמירה…');
-  syncTimer = setTimeout(sync, 1500);
+// ---------- Cloud (Firebase) ----------
+let managers = null, metaMissing = false, cloudError = '';
+const isOwner = () => !!(window.Cloud && Cloud.user()) && (Cloud.user().email || '').toLowerCase() === String(window.OWNER_EMAIL || '').toLowerCase();
+function setSync(state, text) { $('#syncDot').className = 'dot ' + state; $('#syncText').textContent = text; }
+window.addEventListener('cloud-status', e => {
+  const s = e.detail;
+  if (!window.Cloud || !Cloud.user()) return setSync('off', 'לא מחובר');
+  if (!s.online) setSync('err', 'אין רשת – יישמר אוטומטית');
+  else if (s.pending) setSync('busy', 'שומר…');
+  else setSync('ok', 'מסונכרן');
+});
+window.addEventListener('cloud-error', e => { cloudError = e.detail; toast(e.detail, 4000); renderGate(); });
+
+let renderTimer = null;
+function renderSoon() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(() => {
+    const notesFocused = document.activeElement === $('#dayNotes');
+    const notes = $('#dayNotes').value;
+    renderAll();
+    if (notesFocused) { $('#dayNotes').value = notes; $('#dayNotes').focus(); }
+  }, 80);
 }
-// Pull the latest copy, merge, push back
-async function sync() {
-  syncTimer = null;
-  if (syncing) return scheduleSync();
-  if (!navigator.onLine) return setSync('err', 'אין אינטרנט – יישמר כשתתחבר');
-  syncing = true;
-  try {
-    setSync('busy', 'מסנכרן…');
-    const remote = await Drive.load();
-    if (remote && remote.version === 2) {
-      if (mergeInto(db, remote)) { writeLocal(); renderAll(); }
-    }
-    await Drive.save(db);
-    setSync('ok', 'מסונכרן ' + new Date().toTimeString().slice(0, 5));
-  } catch (e) { setSync('err', e.needAuth ? 'לחץ לחיבור מחדש' : e.message); }
-  syncing = false;
+function startCloud() {
+  Cloud.listen({
+    onMeta: (m, fromCache) => {
+      if (m) {
+        metaMissing = false;
+        db.guards = m.guards || []; db.positions = m.positions || []; db.settings = Object.assign(db.settings, m.settings || {}); db.metaUpdatedAt = m.metaUpdatedAt || 0;
+      } else if (!fromCache) metaMissing = true;
+      writeLocal(); renderSoon(); renderMigrate();
+    },
+    onDays: changes => {
+      changes.forEach(({ iso, removed, day }) => {
+        if (removed) { delete db.days[iso]; return; }
+        const cur = db.days[iso];
+        if (cur) { Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, day); } else db.days[iso] = day;
+        snapshot(iso);
+      });
+      writeLocal(); renderSoon();
+    },
+    onManagers: list => { managers = list; renderAccount(); }
+  });
 }
-async function connectAndSync() {
-  try { setSync('busy', 'מתחבר…'); await Drive.connect(); await sync(); }
-  catch (e) { setSync('err', e.message); toast(e.message); }
+
+// Login screen
+function renderGate() {
+  const u = window.Cloud && Cloud.user(), gate = $('#loginGate');
+  gate.hidden = !!u && !cloudError;
+  $('#gateMsg').textContent = !window.Cloud ? 'טוען…' : u && cloudError ? `${u.email}: ${cloudError}. בקש מהמנהל הראשי להוסיף אותך.` : '';
+  $('#gateSignIn').hidden = !!u; $('#gateSignOut').hidden = !u;
 }
-$('#syncBtn').onclick = connectAndSync;
-$('#connectBtn').onclick = () => { localStorage.setItem('shmira.clientId', $('#clientId').value.trim()); connectAndSync(); };
-$('#disconnectBtn').onclick = () => { Drive.disconnect(); setSync('off', 'לא מחובר'); toast('נותק (הנתונים נשארו במכשיר)'); };
-window.addEventListener('online', () => { if (Drive.isReady()) sync(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Drive.isReady()) sync(); });
-setInterval(() => { if (!document.hidden && Drive.isReady() && !syncTimer) sync(); }, 60000);
+$('#gateSignIn').onclick = async () => {
+  try { cloudError = ''; await Cloud.signIn(); }
+  catch (e) { $('#gateMsg').textContent = 'ההתחברות נכשלה: ' + (e.code || e.message); }
+};
+$('#gateSignOut').onclick = () => { cloudError = ''; Cloud.signOut(); };
+
+// Account + managers (settings)
+function renderAccount() {
+  const u = window.Cloud && Cloud.user();
+  $('#accountInfo').textContent = u ? `מחובר כ-${u.email}${isOwner() ? ' (מנהל ראשי)' : ''}` : 'לא מחובר';
+  const box = $('#managerList'); box.innerHTML = '';
+  const list = managers || [];
+  const all = [...new Set([String(window.OWNER_EMAIL || '').toLowerCase(), ...list])].filter(Boolean);
+  all.forEach(m => box.append(el('div', { class: 'item' },
+    el('div', { class: 'grow', dir: 'ltr', style: 'text-align:right' }, m),
+    m === String(window.OWNER_EMAIL).toLowerCase() ? el('span', { class: 'sub' }, 'מנהל ראשי') :
+      isOwner() ? el('button', { class: 'danger', onclick: async () => {
+        if (!confirm(`להסיר את ${m} מרשימת המנהלים?`)) return;
+        await Cloud.setManagers(list.filter(x => x !== m)); toast('הוסר');
+      } }, 'הסר') : null)));
+  $('#managerAdd').hidden = !isOwner();
+}
+$('#managerAdd').onsubmit = async e => {
+  e.preventDefault();
+  const m = $('#managerEmail').value.trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(m)) return toast('כתובת מייל לא תקינה');
+  try { await Cloud.setManagers([...(managers || []), m]); $('#managerEmail').value = ''; toast('נוסף: ' + m); }
+  catch (err) { toast('שגיאה: ' + (err.code || err.message)); }
+};
+$('#signOutBtn').onclick = () => { if (confirm('להתנתק מהאפליקציה במכשיר הזה?')) Cloud.signOut(); };
+
+// One-time data move from this device into the cloud
+function renderMigrate() {
+  const show = metaMissing && window.Cloud && Cloud.user();
+  const banner = $('#migrateBanner'); banner.innerHTML = ''; banner.hidden = !show;
+  if (!show) return;
+  const days = Object.values(db.days).filter(d => d.updatedAt).length;
+  if (!isOwner()) { banner.append(el('div', { class: 'rec info-rec' }, 'ממתין שהמנהל הראשי יעביר את הנתונים לענן…')); return; }
+  banner.append(el('div', { class: 'rec' },
+    el('span', {}, `☁️ ברוך הבא ל-Firebase! להעביר את הנתונים מהמכשיר הזה לענן? (${db.guards.length} מאבטחים, ${days} ימים)`),
+    el('button', { class: 'chip accent', onclick: async e => {
+      e.target.disabled = true; e.target.textContent = '⏳ מעביר…';
+      try {
+        const n = await Cloud.migrate(db);
+        if (!managers) await Cloud.setManagers([]);
+        toast(`הועברו ${db.guards.length} מאבטחים ו-${n} ימים ✅`, 3500);
+      } catch (err) { toast('שגיאה: ' + (err.code || err.message), 4000); e.target.disabled = false; e.target.textContent = 'העבר'; }
+    } }, 'העבר')));
+}
+
+function onCloudReady() {
+  Cloud.onAuth(u => {
+    cloudError = ''; managers = null; metaMissing = false;
+    renderGate(); renderAccount(); renderMigrate();
+    if (u) { startCloud(); setSync('busy', 'מתחבר…'); } else { Cloud.stop(); setSync('off', 'לא מחובר'); }
+  });
+}
+if (window.Cloud) onCloudReady(); else window.addEventListener('cloud-ready', onCloudReady, { once: true });
+$('#syncBtn').onclick = () => { if (!Cloud.user()) renderGate(); else toast(navigator.onLine ? 'כל שינוי נשמר מיד ומופיע אצל כל המנהלים' : 'אין רשת – השינויים יישלחו כשהחיבור יחזור', 3000); };
 
 // ---------- Install prompt ----------
 let deferredInstall = null;
@@ -861,7 +896,8 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('#installBtn').onclick = () => { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; $('#installBtn').hidden = true; } };
 
 // ---------- Start ----------
-function renderAll() { renderDay(); renderGuards(); renderPositions(); renderSettings(); if ($('#view-load').classList.contains('active')) renderLoad(); }
+function renderAll() { renderDay(); renderGuards(); renderPositions(); renderSettings(); renderMigrate(); if ($('#view-load').classList.contains('active')) renderLoad(); }
 renderAll();
-setSync('off', Drive.wasConnected() ? 'לחץ לסנכרון' : 'לא מחובר');
+renderGate();
+setSync('off', 'לא מחובר');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

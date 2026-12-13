@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=2.6">
+  <link rel="stylesheet" href="styles.css?v=3.0">
 </head>
 <body>
   <header class="topbar">
@@ -25,6 +25,7 @@
   <main>
     <!-- ===== Daily schedule ===== -->
     <section id="view-day" class="view active">
+      <div id="migrateBanner" hidden></div>
       <div class="datebar">
         <button class="icon-btn" id="prevDay" aria-label="יום קודם">‹</button>
         <label class="date-wrap">
@@ -175,26 +176,18 @@
         </div>
       </div>
       <div class="card">
-        <h2>Google Drive</h2>
-        <p class="hint">הנתונים נשמרים במכשיר, ובנוסף בקובץ <b>shmira-db.json</b> ב-Google Drive – כך הם זמינים מכל מכשיר ולכל המנהלים.</p>
-        <label class="field">Client ID של Google
-          <input id="clientId" placeholder="xxxxxxxx.apps.googleusercontent.com" dir="ltr">
-        </label>
-        <div class="form-row">
-          <button id="connectBtn" class="primary">התחבר ל-Google Drive</button>
-          <button id="disconnectBtn" class="danger">התנתק</button>
-        </div>
-        <p id="driveStatus" class="hint"></p>
+        <h2>חשבון</h2>
+        <p id="accountInfo" class="hint"></p>
+        <button id="signOutBtn">התנתק</button>
       </div>
       <div class="card">
-        <h2>מנהלים נוספים</h2>
-        <p class="hint"><b>המנהל הראשי:</b> פתח את הקישור לקובץ ← "שיתוף" ב-Drive ← הוסף את ה-Gmail של המנהל כ"עורך". (צריך להוסיף אותו גם כ-Test user ב-Google Cloud – ראה README.)</p>
-        <div class="form-row"><button id="copyLinkBtn">📋 העתק קישור לקובץ הנתונים</button></div>
-        <p class="hint" style="margin-top:12px"><b>מנהל נוסף:</b> הדבק כאן את הקישור שקיבלת, ואז התחבר.</p>
-        <div class="form-row">
-          <input id="fileLink" placeholder="https://drive.google.com/file/d/…" dir="ltr">
-          <button id="useLinkBtn">השתמש בקובץ</button>
-        </div>
+        <h2>מנהלים</h2>
+        <p class="hint">רק מי שברשימה יכול להתחבר ולערוך. כל שינוי נשמר מיד ומופיע אצל כולם.</p>
+        <div id="managerList" class="list"></div>
+        <form id="managerAdd" class="form-row" style="margin-top:10px">
+          <input id="managerEmail" type="email" placeholder="gmail של מנהל חדש" dir="ltr">
+          <button class="primary">הוסף מנהל</button>
+        </form>
       </div>
       <div class="card">
         <h2>גיבוי ידני</h2>
@@ -212,7 +205,7 @@
         </ul>
         <button id="installBtn" class="primary" hidden>התקן עכשיו</button>
       </div>
-      <p class="version">גרסה 2.6</p>
+      <p class="version">גרסה 3.0</p>
     </section>
   </main>
 
@@ -251,11 +244,25 @@
     </div>
   </div>
 
+  <!-- Login -->
+  <div id="loginGate" class="gate">
+    <div class="gate-box">
+      <img src="icons/icon-192.png" alt="" width="84" height="84">
+      <h1>אבטחה חמושה – מעבר ארז</h1>
+      <p>סידור עבודה יומי</p>
+      <button id="gateSignIn" class="primary big">התחבר עם Google</button>
+      <div id="gisBox" hidden><p class="hint">לחץ כאן כדי להשלים את ההתחברות:</p><div id="gisButton"></div></div>
+      <p id="gateMsg" class="gate-msg"></p>
+      <button id="gateSignOut" hidden>התחבר עם חשבון אחר</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="solver.js?v=2.6"></script>
-  <script src="drive.js?v=2.6"></script>
-  <script src="app.js?v=2.6"></script>
+  <script src="config.js?v=3.0"></script>
+  <script src="solver.js?v=3.0"></script>
+  <script src="app.js?v=3.0"></script>
+  <script type="module" src="cloud.js?v=3.0"></script>
 </body>
 </html>

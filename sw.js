@@ -1,9 +1,10 @@
 // Service worker: keeps the app working offline.
 // Bump VERSION whenever you change app files so phones pick up the new version.
-const VERSION = 'v9';
+const VERSION = 'v10';
 const CACHE = 'shmira-' + VERSION;
 const FILES = [
-  './', './index.html', './styles.css', './app.js', './drive.js', './solver.js', './manifest.json',
+  './', './index.html', './styles.css', './app.js', './solver.js', './cloud.js', './config.js', './manifest.json',
+  './lib/firebase-app.js', './lib/firebase-auth.js', './lib/firebase-firestore.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 
