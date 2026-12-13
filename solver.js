@@ -71,13 +71,23 @@ const Solver = (() => {
         prev = x; run = 1;
       });
     });
+    // opening team (on site since early morning): prefer rest at the start of the day
+    // Kept smaller than any fairness change, so it only decides between equally fair schedules
+    // and never adds an hour (or a 2-hour stint) to the other guards.
+    let opening = 0;
+    (ctx.opening || []).forEach(g => {
+      const row0 = grid[0] || {}, row1 = grid[1] || {};
+      opening += (work[g] - (ctx.preWork[g] || 0)) * (ctx.W_HOUR ?? 12);
+      if (Object.values(row0).includes(g)) opening += ctx.W_START0 ?? 20;
+      if (Object.values(row1).includes(g)) opening += ctx.W_START1 ?? 6;
+    });
     // same full-day schedule as a recent day
     let repeat = 0;
     ctx.guards.forEach(g => {
       const mask = pattern[g].split(',').map(x => (x === 'R' || x === 'X' || !x) ? x : 'W').join(',');
       ctx.histPatterns(g).forEach(h => { if (h.full === pattern[g]) repeat += 40; else if (h.mask === mask) repeat += 8; });
     });
-    return { score: empty * 100000 + viol * 1000000 + fair * 10 + spread * 3 + hist * 6 + varietyToday * 4 + repeat, empty, viol, work, spread };
+    return { score: empty * 100000 + viol * 1000000 + fair * 10 + spread * 3 + opening + hist * 6 + varietyToday * 4 + repeat, empty, viol, work, spread };
   }
 
   function permutations(arr) {
@@ -102,7 +112,8 @@ const Solver = (() => {
         const pres = ctx.slots.filter(x => ctx.present(g, x)).length || 1;
         // rested guards first, then whoever worked least (relative to presence), plus randomness
         K[g] = (ctx.style === 'blocks' ? (consec[g] === 1 ? -4 : 0) : (consec[g] === 1 ? 4 : 0) - Math.min(rested[g], 3) * 1.5) + (work[g] / pres) * 6 + work[g] * 0.5
-          - (next && !ctx.present(g, next) ? 1.5 : 0) + Math.random() * noise;
+          - (next && !ctx.present(g, next) ? 1.5 : 0) + Math.random() * noise
+          + ((ctx.opening || []).includes(g) ? (i === 0 ? 3 : i === 1 ? 1 : 0) : 0);
       });
       cand.sort((a, b) => K[a] - K[b]);
       const chosen = cand.slice(0, need.length);

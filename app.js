@@ -147,12 +147,10 @@ function buildCtx(day, fromIdx = 0) {
     },
     histPos: (g, key, p) => histPos[g + key + p] || 0,
     histPatterns: g => histPat[g] || [],
-    preWork: (() => {
-      const w = {};
-      (day.opening || []).forEach(g => { if (g !== day.early && day.roster[g]) w[g] = 0.75; }); // opening team: a bit more rest
-      if (day.early && preMin > 0) w[day.early] = Math.round(preMin / 60);
-      return w;
-    })()
+    // opening team: gets the easier slots only as a tie-breaker – never at the expense of the other guards
+    opening: (day.opening || []).filter(g => g !== day.early && day.roster[g]),
+    // whoever stood 06:00–07:00 really worked that hour, so it counts in the fair split
+    preWork: day.early && preMin > 0 ? { [day.early]: Math.round(preMin / 60) } : {}
   };
 }
 function gridArray(day) { return daySlots(day).map(s => day.grid[s.key] || {}); }

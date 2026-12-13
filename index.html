@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=3.0">
+  <link rel="stylesheet" href="styles.css?v=3.2">
 </head>
 <body>
   <header class="topbar">
@@ -38,7 +38,7 @@
       <!-- Step 1: who works today -->
       <details class="card" id="rosterCard" open>
         <summary><h2>1. מי עובד היום <small id="rosterCount"></small></h2></summary>
-        <p class="hint">סמן מי עובד ושעות הגעה/יציאה. 🌅 = צוות פתיחה מוקדמת (יקבלו קצת יותר מנוחה). ⏰ = מי שעומד מ-06:00 (יתחיל במנוחה).</p>
+        <p class="hint">סמן מי עובד ושעות הגעה/יציאה. 🌅 = צוות פתיחה מוקדמת (כשאפשר בלי לפגוע באחרים: פחות שעות ומנוחה בתחילת היום). ⏰ = מי שעומד מ-06:00 (יתחיל במנוחה).</p>
         <div id="earlyHint"></div>
         <div id="rosterList"></div>
         <div class="form-row tight">
@@ -205,7 +205,7 @@
         </ul>
         <button id="installBtn" class="primary" hidden>התקן עכשיו</button>
       </div>
-      <p class="version">גרסה 3.0</p>
+      <p class="version">גרסה 3.2</p>
     </section>
   </main>
 
@@ -260,9 +260,9 @@
   <div id="toast" class="toast"></div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="config.js?v=3.0"></script>
-  <script src="solver.js?v=3.0"></script>
-  <script src="app.js?v=3.0"></script>
-  <script type="module" src="cloud.js?v=3.0"></script>
+  <script src="config.js?v=3.2"></script>
+  <script src="solver.js?v=3.2"></script>
+  <script src="app.js?v=3.2"></script>
+  <script type="module" src="cloud.js?v=3.2"></script>
 </body>
 </html>
