@@ -26,24 +26,90 @@ function loadLocal() {
   } catch { return defaultDb(); }
 }
 let db = loadLocal();
+setTimeout(() => Object.keys(db.days).forEach(snapshot), 0);
 if (!localStorage.getItem(LS_KEY)) localStorage.setItem(LS_KEY, JSON.stringify(db));
 let currentDate = isoDate(new Date());
 let mode = 'pos';
 
 function writeLocal() { localStorage.setItem(LS_KEY, JSON.stringify(db)); }
-function saveDay() { const d = db.days[currentDate]; d.updatedAt = Date.now(); db.updatedAt = d.updatedAt; writeLocal(); scheduleSync(); }
+// ----- Day sections: each part of a day is versioned separately, so two managers editing
+// different parts of the same day (e.g. one fills the schedule, the other marks who works) never erase each other.
+function daySections(day) {
+  const sec = {
+    roster: { roster: day.roster || {}, opening: day.opening || [], early: day.early ?? null },
+    hours: { start: day.start, end: day.end, sw: day.sw },
+    closedAll: { closedAll: day.closedAll || [] },
+    notes: { notes: day.notes || '' }
+  };
+  const keys = new Set([...Object.keys(day.grid || {}), ...Object.keys(day.closed || {}),
+    ...Object.keys(day.locked || {}).map(k => k.split('|')[0])]);
+  keys.forEach(k => {
+    const locked = {};
+    Object.keys(day.locked || {}).forEach(l => { if (l.startsWith(k + '|') && day.locked[l]) locked[l] = true; });
+    sec['slot:' + k] = { grid: day.grid?.[k] || {}, closed: day.closed?.[k] || [], locked };
+  });
+  return sec;
+}
+function applySection(day, name, v) {
+  if (name === 'roster') { day.roster = v.roster; day.opening = v.opening; day.early = v.early; }
+  else if (name === 'hours') { day.start = v.start; day.end = v.end; day.sw = v.sw; }
+  else if (name === 'closedAll') day.closedAll = v.closedAll;
+  else if (name === 'notes') day.notes = v.notes;
+  else if (name.startsWith('slot:')) {
+    const k = name.slice(5);
+    day.grid = day.grid || {}; day.closed = day.closed || {}; day.locked = day.locked || {};
+    day.grid[k] = v.grid; day.closed[k] = v.closed;
+    Object.keys(day.locked).forEach(l => { if (l.startsWith(k + '|')) delete day.locked[l]; });
+    Object.assign(day.locked, v.locked);
+  }
+}
+// a part this device never edited counts as oldest (0); days saved before this version use the day's time
+const sectionTs = (day, name) => day.ts ? (day.ts[name] || 0) : (day.updatedAt || 0);
+const lastSaved = {}; // iso -> JSON of each section as last saved on this device
+function snapshot(iso) {
+  const d = db.days[iso]; if (!d) return;
+  lastSaved[iso] = Object.fromEntries(Object.entries(daySections(d)).map(([k, v]) => [k, JSON.stringify(v)]));
+}
+function saveDay() {
+  const d = db.days[currentDate], now = Date.now(), prev = lastSaved[currentDate] || {};
+  d.ts = d.ts || {};
+  const cur = daySections(d);
+  const names = new Set([...Object.keys(cur), ...Object.keys(prev)]);
+  names.forEach(n => { if (JSON.stringify(cur[n] ?? null) !== (prev[n] ?? null)) d.ts[n] = now; });
+  d.updatedAt = now; db.updatedAt = now;
+  snapshot(currentDate);
+  writeLocal(); scheduleSync();
+}
 function saveMeta() { db.metaUpdatedAt = db.updatedAt = Date.now(); writeLocal(); scheduleSync(); }
 
 // Merge two copies (another manager may have saved meanwhile): newest version of each day wins
-function mergeDb(a, b) {
-  const out = JSON.parse(JSON.stringify(a));
-  if ((b.metaUpdatedAt || 0) > (a.metaUpdatedAt || 0)) {
-    out.guards = b.guards; out.positions = b.positions; out.settings = b.settings; out.metaUpdatedAt = b.metaUpdatedAt;
+// Merge another copy (from Drive) INTO the local data, section by section: the newest version of each part wins.
+// Changes the local objects in place, so screens that are open keep working on the right data.
+function mergeInto(local, remote) {
+  let changed = false;
+  if ((remote.metaUpdatedAt || 0) > (local.metaUpdatedAt || 0)) {
+    local.guards = remote.guards; local.positions = remote.positions; local.settings = remote.settings;
+    local.metaUpdatedAt = remote.metaUpdatedAt; changed = true;
   }
-  for (const [iso, day] of Object.entries(b.days || {}))
-    if (!out.days[iso] || (day.updatedAt || 0) > (out.days[iso].updatedAt || 0)) out.days[iso] = day;
-  out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
-  return out;
+  for (const [iso, rd] of Object.entries(remote.days || {})) {
+    if (!rd.updatedAt) continue;
+    const ld = local.days[iso];
+    if (!ld || !ld.updatedAt) { local.days[iso] = rd; changed = true; continue; }
+    const ls = daySections(ld), rs = daySections(rd);
+    const names = new Set([...Object.keys(ls), ...Object.keys(rs)]);
+    ld.ts = ld.ts || {};
+    names.forEach(n => {
+      const rt = sectionTs(rd, n), lt = sectionTs(ld, n);
+      if (rt > lt && JSON.stringify(rs[n] ?? null) !== JSON.stringify(ls[n] ?? null)) {
+        applySection(ld, n, rs[n] || (n.startsWith('slot:') ? { grid: {}, closed: [], locked: {} } : ls[n]));
+        ld.ts[n] = rt; changed = true;
+      }
+    });
+    if ((rd.updatedAt || 0) > ld.updatedAt) ld.updatedAt = rd.updatedAt;
+    snapshot(iso);
+  }
+  local.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
+  return changed;
 }
 
 // ---------- Dates ----------
@@ -437,8 +503,8 @@ $('#autoBtn').onclick = () => {
   $('#autoBtn').disabled = true; $('#autoBtn').textContent = '⏳ מחשב…';
   setTimeout(() => {
     const best = Solver.solve(ctx, 1500);
-    const slots = daySlots(day);
-    slots.forEach((s, i) => { if (i >= fromIdx) day.grid[s.key] = best.grid[i]; });
+    const d = getDay(), slots = daySlots(d);
+    slots.forEach((s, i) => { if (i >= fromIdx) d.grid[s.key] = best.grid[i]; });
     $('#autoBtn').disabled = false; $('#autoBtn').textContent = '⚡ שבץ אוטומטית';
     saveDay(); renderGrid();
     toast(best.ev.empty ? `שובץ · ${best.ev.empty} משבצות נשארו ריקות` : (fromIdx ? `שובץ מחדש מ-${slots[fromIdx].key}` : 'הסידור מוכן ✅'));
@@ -747,6 +813,7 @@ $('#importFile').onchange = async e => {
     if (!confirm('הייבוא יחליף את כל הנתונים. להמשיך?')) return;
     db = Object.assign(defaultDb(), data); db.metaUpdatedAt = db.updatedAt = Date.now();
     Object.values(db.days).forEach(d => { if (d.updatedAt) d.updatedAt = Date.now(); });
+    Object.keys(db.days).forEach(iso => { const d = db.days[iso]; if (d.updatedAt) { d.ts = {}; Object.keys(daySections(d)).forEach(n => d.ts[n] = Date.now()); } snapshot(iso); });
     writeLocal(); scheduleSync(); renderAll(); toast('הנתונים יובאו');
   } catch { toast('קובץ לא תקין'); }
   e.target.value = '';
@@ -770,9 +837,7 @@ async function sync() {
     setSync('busy', 'מסנכרן…');
     const remote = await Drive.load();
     if (remote && remote.version === 2) {
-      const before = JSON.stringify(db);
-      db = mergeDb(db, remote); writeLocal();
-      if (JSON.stringify(db) !== before) renderAll();
+      if (mergeInto(db, remote)) { writeLocal(); renderAll(); }
     }
     await Drive.save(db);
     setSync('ok', 'מסונכרן ' + new Date().toTimeString().slice(0, 5));
