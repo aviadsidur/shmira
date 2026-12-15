@@ -87,7 +87,7 @@ const Solver = (() => {
       const mask = pattern[g].split(',').map(x => (x === 'R' || x === 'X' || !x) ? x : 'W').join(',');
       ctx.histPatterns(g).forEach(h => { if (h.full === pattern[g]) repeat += 40; else if (h.mask === mask) repeat += 8; });
     });
-    return { score: empty * 100000 + viol * 1000000 + fair * 10 + spread * 3 + opening + hist * 6 + varietyToday * 4 + repeat, empty, viol, work, spread };
+    return { score: empty * 100000 + viol * 1000000 + fair * 40 + spread * 3 + opening + hist * 6 + varietyToday * 4 + repeat, empty, viol, work, spread };
   }
 
   function permutations(arr) {

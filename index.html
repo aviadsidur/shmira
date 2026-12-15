@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=3.2">
+  <link rel="stylesheet" href="styles.css?v=3.3">
 </head>
 <body>
   <header class="topbar">
@@ -57,7 +57,7 @@
             <select id="daySw"><option value="0">:00</option><option value="15">:15</option><option value="30">:30</option><option value="45">:45</option></select>
           </label>
         </div>
-        <p class="hint">"דקת החילוף" קובעת מתי מתחלפים כל שעה (למשל :30 = חילוף ב-07:30, 08:30…). שינוי שעות מנקה את השיבוץ של היום.</p>
+        <p class="hint">"דקת החילוף" קובעת מתי מתחלפים כל שעה (למשל :30 = חילוף ב-07:30, 08:30…). הארכה או קיצור של היום שומרים את השיבוץ הקיים; שינוי דקת החילוף בונה את השעות מחדש.</p>
       </details>
 
       <!-- Step 2: schedule -->
@@ -205,7 +205,7 @@
         </ul>
         <button id="installBtn" class="primary" hidden>התקן עכשיו</button>
       </div>
-      <p class="version">גרסה 3.2</p>
+      <p class="version">גרסה 3.3</p>
     </section>
   </main>
 
@@ -227,6 +227,24 @@
         <button id="cellUnlock">🔓 החזר לאוטומטי</button>
         <button id="cellClose">ביטול</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Swap two guards -->
+  <div id="swapSheet" class="sheet" hidden>
+    <div class="sheet-box">
+      <h3 id="swapTitle"></h3>
+      <div id="swapGuards" class="toggles"></div>
+      <div id="swapRange" hidden>
+        <div class="close-row">
+          <b>מה להחליף?</b>
+          <label class="field" style="width:100%;margin:0">שעה<select id="swapHour"></select></label>
+          <button id="swapHourBtn" class="toggle">רק בשעה הזו</button>
+          <button id="swapRestBtn" class="toggle">מהשעה הזו עד סוף היום</button>
+          <button id="swapDayBtn" class="toggle">כל היום (כולל שעות ו-⏰/🌅)</button>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:12px"><button id="swapCancel">ביטול</button></div>
     </div>
   </div>
 
@@ -260,9 +278,9 @@
   <div id="toast" class="toast"></div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="config.js?v=3.2"></script>
-  <script src="solver.js?v=3.2"></script>
-  <script src="app.js?v=3.2"></script>
-  <script type="module" src="cloud.js?v=3.2"></script>
+  <script src="config.js?v=3.3"></script>
+  <script src="solver.js?v=3.3"></script>
+  <script src="app.js?v=3.3"></script>
+  <script type="module" src="cloud.js?v=3.3"></script>
 </body>
 </html>

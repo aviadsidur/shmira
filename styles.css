@@ -161,6 +161,9 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 4px; font-s
 @media (prefers-color-scheme: dark) { .cell.bad { background: #4a1d1d; color: #ffb4b4; } }
 .lock { position: absolute; top: 1px; left: 2px; font-size: 9px; font-style: normal; }
 .gname { text-align: right; white-space: nowrap; }
+.gname.tap { cursor: pointer; color: var(--navy-2); }
+.swap-ic { font-size: 12px; opacity: .6; }
+@media (prefers-color-scheme: dark) { .gname.tap { color: var(--gold); } }
 .gcell { text-align: center; padding: 8px 6px; border-radius: 8px; background: var(--c); color: #fff; font-weight: 600; white-space: nowrap; min-width: 46px; }
 .gcell.rest { background: var(--bg); color: var(--muted); font-weight: 400; font-size: 12px; }
 .gcell.absent { background: transparent; }

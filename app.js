@@ -142,7 +142,9 @@ function buildCtx(day, fromIdx = 0) {
     open: i => openPositions(day, slots[i]),
     locked: i => {
       const row = day.grid[slots[i].key] || {}, open = openPositions(day, slots[i]), out = {};
-      Object.entries(row).forEach(([p, g]) => { if (open.includes(p) && (i < fromIdx || day.locked[slots[i].key + '|' + p])) out[p] = g; });
+      // before the re-plan hour: keep what happened. From that hour on: rebuild from scratch
+      // (manual locks only count when planning the whole day from the start)
+      Object.entries(row).forEach(([p, g]) => { if (open.includes(p) && (i < fromIdx || (fromIdx === 0 && day.locked[slots[i].key + '|' + p]))) out[p] = g; });
       return out;
     },
     histPos: (g, key, p) => histPos[g + key + p] || 0,
@@ -290,14 +292,35 @@ $('#rosterPrev').onclick = () => {
   day.early = null; day.opening = []; saveDay(); renderDay(); toast('הועתק מ' + prettyDate(prev));
 };
 
+// Changing the day's hours keeps everything that still fits (e.g. extending the end adds hours, nothing is erased)
 function changeHours(field, value) {
   const day = getDay();
-  if (Object.values(day.grid).some(r => Object.keys(r).length) && !confirm('שינוי השעות ינקה את השיבוץ של היום. להמשיך?')) return renderDay();
-  day[field] = field === 'sw' ? +value : value;
-  if (toMin(day.end) <= toMin(day.start)) { toast('שעת הסיום חייבת להיות אחרי ההתחלה'); day[field] = db.settings[field]; }
-  day.grid = {}; day.locked = {}; day.closed = {};
-  Object.values(day.roster).forEach(r => { r.from = day.start; r.to = day.end; });
+  const old = { start: day.start, end: day.end, sw: day.sw }, oldSlots = daySlots(day);
+  const next = { ...old, [field]: field === 'sw' ? +value : value };
+  if (toMin(next.end) <= toMin(next.start)) { toast('שעת הסיום חייבת להיות אחרי ההתחלה'); return renderDay(); }
+  const newSlots = Solver.slots(next.start, next.end, +next.sw);
+  const same = s => newSlots.find(n => n.key === s.key && n.end === s.end);
+  const lost = oldSlots.filter(s => !same(s) && Object.keys(day.grid[s.key] || {}).length);
+  if (lost.length && !confirm(`השינוי ימחק את השיבוץ בשעות: ${lost.map(s => s.key).join(', ')}. להמשיך?`)) return renderDay();
+  Object.assign(day, next);
+  // drop only hours that no longer exist in the same form
+  oldSlots.forEach(s => {
+    if (same(s)) return;
+    delete day.grid[s.key]; delete day.closed[s.key];
+    Object.keys(day.locked).forEach(k => { if (k.startsWith(s.key + '|')) delete day.locked[k]; });
+  });
+  // guards who started/ended with the day follow the new hours; late arrivals / early leavers keep their times
+  Object.values(day.roster).forEach(r => {
+    if (r.from === old.start || toMin(r.from) < toMin(day.start)) r.from = day.start;
+    if (r.to === old.end || toMin(r.to) > toMin(day.end)) r.to = day.end;
+  });
   saveDay(); renderDay();
+  // new hours at the end of the day: point "from" at them so one tap on ⚡ fills them fairly
+  const firstNew = newSlots.findIndex(n => !oldSlots.find(o => o.key === n.key && o.end === n.end));
+  if (firstNew > 0 && oldSlots.some(s => Object.keys(day.grid[s.key] || {}).length)) {
+    $('#fromSlot').value = String(firstNew);
+    toast(`נוספו שעות מ-${newSlots[firstNew].key} · לחץ ⚡ לשיבוץ שוויוני`, 4000);
+  }
 }
 $('#dayStart').onchange = e => changeHours('start', e.target.value);
 $('#dayEnd').onchange = e => changeHours('end', e.target.value);
@@ -346,8 +369,8 @@ function renderGrid() {
     });
     table.append(body);
   } else {
-    $('#gridHint').textContent = 'תצוגה לפי מאבטחים – זו הטבלה שתישלח כתמונה. לעריכה עבור ל"לפי עמדות".';
-    buildGuardTable(table, day, issues);
+    $('#gridHint').textContent = 'לחיצה על שם מאבטח ⇄ = החלפה עם מאבטח אחר (שעה, מהשעה עד הסוף או כל היום). זו גם הטבלה שנשלחת כתמונה.';
+    buildGuardTable(table, day, issues, true);
   }
   renderWarnings(day, issues, ctx);
 }
@@ -363,14 +386,14 @@ function guardRows(day) {
     return { g, cells, hours: cells.filter(c => c.p).length };
   }).sort((a, b) => gName(a.g).localeCompare(gName(b.g), 'he'));
 }
-function buildGuardTable(table, day, issues = {}) {
+function buildGuardTable(table, day, issues = {}, tappable = false) {
   const slots = daySlots(day);
   table.innerHTML = '';
   table.append(el('thead', {}, el('tr', {}, el('th', {}, 'מאבטח'), slots.map(s => el('th', { class: 'time-h' }, s.key)), el('th', {}, 'שעות'))));
   const body = el('tbody');
   guardRows(day).forEach(({ g, cells, hours }) => {
     body.append(el('tr', {},
-      el('th', { class: 'gname' }, gName(g), day.early === g ? ' ⏰' : (day.opening || []).includes(g) ? ' 🌅' : ''),
+      el('th', { class: 'gname' + (tappable ? ' tap' : ''), onclick: tappable ? () => openSwap(g) : null }, gName(g), day.early === g ? ' ⏰' : (day.opening || []).includes(g) ? ' 🌅' : '', tappable ? el('span', { class: 'swap-ic' }, ' ⇄') : null),
       cells.map(c => c.p
         ? el('td', { class: 'gcell', style: `--c:${posColor(c.p)}` }, posById(c.p)?.name || '?')
         : el('td', { class: 'gcell ' + (c.present ? 'rest' : 'absent') }, c.present ? 'מנוחה' : '')),
@@ -411,7 +434,7 @@ function openCell(i, pid) {
     const elsewhere = Object.keys(row).find(p => row[p] === g && p !== pid);
     const notes = [];
     if (!isPresent(day, g, s)) notes.push('לא במשמרת');
-    if (elsewhere) notes.push('ב' + posById(elsewhere)?.name);
+    if (elsewhere) notes.push('יתחלף איתו מ' + posById(elsewhere)?.name);
     if (prevRow[pid] === g) notes.push('היה כאן שעה קודמת');
     box.append(el('button', { class: 'toggle' + (cur === g ? ' on' : '') + (notes.length ? ' dim' : ''), onclick: () => setCell(g) },
       gName(g), notes.length ? el('small', {}, ' (' + notes.join(', ') + ')') : null));
@@ -449,14 +472,62 @@ function setCell(v) {
   else if (v === '__open') { day.closed[key] = day.closed[key].filter(x => x !== pid); }
   else {
     if (v) {
-      // a guard can't be in two places: remove from other position in this slot
-      for (const [p, g] of Object.entries(day.grid[key])) if (g === v && p !== pid) { delete day.grid[key][p]; delete day.locked[key + '|' + p]; }
+      // the chosen guard stands elsewhere this hour -> the two simply trade places
+      const cur = day.grid[key][pid];
+      for (const [p, g] of Object.entries(day.grid[key])) if (g === v && p !== pid) {
+        if (cur) { day.grid[key][p] = cur; day.locked[key + '|' + p] = true; } else { delete day.grid[key][p]; delete day.locked[key + '|' + p]; }
+      }
       day.grid[key][pid] = v;
     } else delete day.grid[key][pid];
     day.locked[key + '|' + pid] = true;
   }
   $('#cellSheet').hidden = true; saveDay(); renderGrid();
 }
+// ----- Swap two guards -----
+let swapCtx = null;
+function openSwap(g) {
+  const day = getDay(), slots = daySlots(day);
+  swapCtx = { a: g, b: null };
+  $('#swapTitle').textContent = `⇄ החלפה: ${gName(g)} עם…`;
+  const box = $('#swapGuards'); box.innerHTML = '';
+  rosterIds(day).filter(x => x !== g).sort((x, y) => gName(x).localeCompare(gName(y), 'he')).forEach(x => box.append(
+    el('button', { class: 'toggle', onclick: e => { swapCtx.b = x; $$('#swapGuards .toggle').forEach(t => t.classList.toggle('on', t === e.currentTarget)); $('#swapRange').hidden = false; } }, gName(x))));
+  const sel = $('#swapHour'); sel.innerHTML = '';
+  slots.forEach((s, i) => sel.append(el('option', { value: i }, s.label)));
+  sel.value = $('#fromSlot').value || '0';
+  $('#swapRange').hidden = true;
+  $('#swapSheet').hidden = false;
+}
+function doSwap(mode) {
+  const day = getDay(), slots = daySlots(day), { a, b } = swapCtx;
+  if (!b) return;
+  const h = +$('#swapHour').value;
+  const [from, to] = mode === 'hour' ? [h, h] : mode === 'rest' ? [h, slots.length - 1] : [0, slots.length - 1];
+  for (let i = from; i <= to; i++) {
+    const k = slots[i].key, row = day.grid[k] || (day.grid[k] = {});
+    Object.keys(row).forEach(p => {
+      if (row[p] === a) { row[p] = b; day.locked[k + '|' + p] = true; }
+      else if (row[p] === b) { row[p] = a; day.locked[k + '|' + p] = true; }
+    });
+  }
+  if (mode === 'day') {
+    // whole day: they also trade arrival/departure times and the ⏰ / 🌅 marks
+    [day.roster[a], day.roster[b]] = [day.roster[b], day.roster[a]];
+    if (day.early === a) day.early = b; else if (day.early === b) day.early = a;
+    const op = day.opening || [], ia = op.includes(a), ib = op.includes(b);
+    day.opening = op.filter(x => x !== a && x !== b).concat(ia ? [b] : [], ib ? [a] : []);
+  }
+  $('#swapSheet').hidden = true; saveDay(); renderDay();
+  const issues = Object.keys(Solver.validate(buildCtx(day), gridArray(day))).length;
+  const what = mode === 'hour' ? `ב-${slots[h].key}` : mode === 'rest' ? `מ-${slots[h].key} עד הסוף` : 'לכל היום';
+  toast(`${gName(a)} ⇄ ${gName(b)} ${what}` + (issues ? ` · ⚠️ ${issues} משבצות שוברות כלל (באדום)` : ' ✅'), 4000);
+}
+$('#swapHourBtn').onclick = () => doSwap('hour');
+$('#swapRestBtn').onclick = () => doSwap('rest');
+$('#swapDayBtn').onclick = () => doSwap('day');
+$('#swapCancel').onclick = () => { $('#swapSheet').hidden = true; };
+$('#swapSheet').onclick = e => { if (e.target.id === 'swapSheet') $('#swapSheet').hidden = true; };
+
 $('#cellUnlock').onclick = () => { const day = getDay(); delete day.locked[cellCtx.key + '|' + cellCtx.pid]; $('#cellSheet').hidden = true; saveDay(); renderGrid(); };
 $('#cellClose').onclick = () => { $('#cellSheet').hidden = true; };
 $('#cellSheet').onclick = e => { if (e.target.id === 'cellSheet') $('#cellSheet').hidden = true; };
@@ -471,7 +542,11 @@ $('#autoBtn').onclick = () => {
   setTimeout(() => {
     const best = Solver.solve(ctx, 1500);
     const d = getDay(), slots = daySlots(d);
-    slots.forEach((s, i) => { if (i >= fromIdx) d.grid[s.key] = best.grid[i]; });
+    slots.forEach((s, i) => {
+      if (i < fromIdx) return;
+      d.grid[s.key] = best.grid[i];
+      if (fromIdx > 0) Object.keys(d.locked).forEach(k => { if (k.startsWith(s.key + '|')) delete d.locked[k]; });
+    });
     $('#autoBtn').disabled = false; $('#autoBtn').textContent = '⚡ שבץ אוטומטית';
     saveDay(); renderGrid();
     toast(best.ev.empty ? `שובץ · ${best.ev.empty} משבצות נשארו ריקות` : (fromIdx ? `שובץ מחדש מ-${slots[fromIdx].key}` : 'הסידור מוכן ✅'));
